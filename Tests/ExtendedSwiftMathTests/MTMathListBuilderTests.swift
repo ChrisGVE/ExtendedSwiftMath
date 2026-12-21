@@ -1552,6 +1552,21 @@ final class MTMathListBuilderTests: XCTestCase {
         XCTAssertEqual(latex, "\\dim ", desc)
     }
 
+    func testCustomOperatorNameRoundTrip() throws {
+        // names that are not built-in commands must be written back as \operatorname
+        for str in ["\\operatorname{ord}(a,b)", "\\operatorname*{argmax}_{x}f", "\\operatorname{a-b}x"] {
+            let list = try XCTUnwrap(MTMathListBuilder.build(fromString: str), str)
+            let latex = MTMathListBuilder.mathListToString(list)
+            XCTAssertEqual(latex, str)
+
+            let reparsed = try XCTUnwrap(MTMathListBuilder.build(fromString: latex), latex)
+            let op = try XCTUnwrap(reparsed.atoms[0] as? MTLargeOperator, latex)
+            let original = try XCTUnwrap(list.atoms[0] as? MTLargeOperator, str)
+            XCTAssertEqual(op.nucleus, original.nucleus)
+            XCTAssertEqual(op.limits, original.limits)
+        }
+    }
+
     func testLimits() throws {
         // Int with no limits (default)
         var str = "\\int";

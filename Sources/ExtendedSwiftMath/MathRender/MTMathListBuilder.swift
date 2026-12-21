@@ -776,15 +776,20 @@ public struct MTMathListBuilder {
                     }
                 } else if atom.type == .largeOperator {
                     let op = atom as! MTLargeOperator
-                    let command = MTMathAtomFactory.latexSymbolName(for: atom)
-                    let originalOp = MTMathAtomFactory.atom(forLatexSymbol: command!) as! MTLargeOperator
-                    str += "\\\(command!) "
-                    if originalOp.limits != op.limits {
-                        if op.limits {
-                            str += "\\limits "
-                        } else {
-                            str += "\\nolimits "
+                    if let command = MTMathAtomFactory.latexSymbolName(for: atom),
+                       let originalOp = MTMathAtomFactory.atom(forLatexSymbol: command) as? MTLargeOperator {
+                        str += "\\\(command) "
+                        if originalOp.limits != op.limits {
+                            if op.limits {
+                                str += "\\limits "
+                            } else {
+                                str += "\\nolimits "
+                            }
                         }
+                    } else {
+                        // custom operator from \operatorname, which has no command of its own
+                        let name = op.nucleus.replacingOccurrences(of: "\u{2212}", with: "-")
+                        str += "\\operatorname\(op.limits ? "*" : ""){\(name)}"
                     }
                 } else if atom.type == .space {
                     if let space = atom as? MTMathSpace {
