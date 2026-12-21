@@ -388,6 +388,43 @@ final class MTMathListBuilderTests: XCTestCase {
         }
     }
 
+    func testTriangleAndCircleBinaryOperators() throws {
+        // Code points follow the unicode-math symbol table
+        let testCases: [(String, String)] = [
+            ("triangleleft", "\u{25C1}"),
+            ("triangleright", "\u{25B7}"),
+            ("bigtriangleup", "\u{25B3}"),
+            ("bigtriangledown", "\u{25BD}"),
+            ("bigcirc", "\u{25CB}"),
+            ("uplus", "\u{228E}"),
+        ]
+
+        for (name, expected) in testCases {
+            let str = "a\\\(name) b"
+            var error: NSError? = nil
+            let list = MTMathListBuilder.build(fromString: str, error: &error)
+            let desc = "Error for \(name)"
+
+            XCTAssertNil(error, desc)
+            let unwrapped = try XCTUnwrap(list, desc)
+            XCTAssertEqual(unwrapped.atoms.count, 3, desc)
+
+            let atom = unwrapped.atoms[1]
+            XCTAssertEqual(atom.type, .binaryOperator, desc)
+            XCTAssertEqual(atom.nucleus, expected, desc)
+
+            // convert it back to latex
+            XCTAssertEqual(MTMathListBuilder.mathListToString(unwrapped), str, desc)
+        }
+    }
+
+    func testTriangleKeepsItsOwnNameWhenSerialized() throws {
+        // \triangle (ordinary) and \bigtriangleup (binary) share U+25B3 and differ only in type
+        let list = try XCTUnwrap(MTMathListBuilder.build(fromString: "\\triangle ABC"))
+        XCTAssertEqual(list.atoms[0].type, .ordinary)
+        XCTAssertEqual(MTMathListBuilder.mathListToString(list), "\\triangle ABC")
+    }
+
     func testCornerBracketDelimiters() throws {
         // Test corner bracket delimiters (amssymb)
         let testCases: [(String, String, String, String)] = [

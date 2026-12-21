@@ -472,6 +472,7 @@ This is a list of formula types that the library currently supports:
 * Style commands (`\displaystyle`, `\textstyle`)
 * Custom operators (`\operatorname`, `\operatorname*`)
 * Dirac notation (`\bra`, `\ket`, `\braket`)
+* Triangle and circle binary operators (`\triangleleft`, `\triangleright`, `\bigtriangleup`, `\bigtriangledown`, `\bigcirc`)
 * Most commonly used math symbols
 * Colors for both text and background
 * **Inline and display math mode delimiters** (see below)

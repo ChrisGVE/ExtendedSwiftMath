@@ -777,6 +777,11 @@ final class BinaryOperatorRenderTests: XCTestCase {
             ("a \\boxminus b", "boxminus"),
             ("a \\boxtimes b", "boxtimes"),
             ("a \\boxdot b", "boxdot"),
+            ("a \\triangleleft b", "triangleleft"),
+            ("a \\triangleright b", "triangleright"),
+            ("a \\bigtriangleup b", "bigtriangleup"),
+            ("a \\bigtriangledown b", "bigtriangledown"),
+            ("a \\bigcirc b", "bigcirc"),
         ]
 
         for (latex, name) in testCases {

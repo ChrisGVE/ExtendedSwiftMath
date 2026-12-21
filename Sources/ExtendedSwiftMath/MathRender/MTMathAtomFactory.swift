@@ -378,6 +378,11 @@ public class MTMathAtomFactory {
         "cdot"  : MTMathAtom(type: .binaryOperator, value: "\u{22C5}"),
         "diamond" : MTMathAtom(type: .binaryOperator, value: "\u{22C4}"),
         "amalg" : MTMathAtom(type: .binaryOperator, value: "\u{2A3F}"),
+        "triangleleft" : MTMathAtom(type: .binaryOperator, value: "\u{25C1}"),
+        "triangleright" : MTMathAtom(type: .binaryOperator, value: "\u{25B7}"),
+        "bigtriangleup" : MTMathAtom(type: .binaryOperator, value: "\u{25B3}"),  // same glyph as triangle
+        "bigtriangledown" : MTMathAtom(type: .binaryOperator, value: "\u{25BD}"),
+        "bigcirc" : MTMathAtom(type: .binaryOperator, value: "\u{25CB}"),
 
         // Additional binary operators (amssymb)
         "ltimes" : MTMathAtom(type: .binaryOperator, value: "\u{22C9}"),  // left semidirect product
@@ -835,7 +840,12 @@ public class MTMathAtomFactory {
      */
     public static func latexSymbolName(for atom: MTMathAtom) -> String? {
         guard !atom.nucleus.isEmpty else { return nil }
-        return Self.textToLatexSymbolName[atom.nucleus]
+        guard let name = Self.textToLatexSymbolName[atom.nucleus] else { return nil }
+        if supportedLatexSymbols[name]?.type == atom.type { return name }
+        // Symbols can share a nucleus and differ only in type (e.g. triangle and bigtriangleup),
+        // so prefer the one whose type matches the atom.
+        let sameType = supportedLatexSymbols.filter { $0.value.nucleus == atom.nucleus && $0.value.type == atom.type }
+        return sameType.keys.min() ?? name
     }
     
     /** Define a latex symbol for rendering. This function allows defining custom symbols that are
