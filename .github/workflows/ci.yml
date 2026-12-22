@@ -9,12 +9,9 @@ on:
 jobs:
   test:
     name: Test
-    runs-on: macos-14
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
 
       - name: Swift Version
         run: swift --version
@@ -23,15 +20,4 @@ jobs:
         run: swift build
 
       - name: Run Tests
-        continue-on-error: true
-        run: |
-          swift test 2>&1 | tee test-output.txt
-          EXIT_CODE=$?
-          if [ $EXIT_CODE -ne 0 ]; then
-            if grep -q "with 0 failures" test-output.txt; then
-              echo "Tests passed but process crashed during cleanup - treating as success"
-              exit 0
-            fi
-            exit $EXIT_CODE
-          fi
-
+        run: swift test
