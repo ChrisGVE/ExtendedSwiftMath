@@ -60,6 +60,25 @@ final class PhantomAndArrowTests: XCTestCase {
         }
     }
 
+    // MARK: Groups
+
+    func testGroupIsOrdinary() throws {
+        for (latex, type) in [("a{}+b", MTMathAtomType.ordinary), ("{}+b", .ordinary)] {
+            XCTAssertEqual(parse(latex)?.finalized.atoms.first { $0.nucleus.isEmpty }?.type, type, latex)
+            assertRoundTrip(latex)
+        }
+        XCTAssertEqual(parse("{}+b")?.finalized.atoms[1].type, .binaryOperator)
+        for latex in ["1{,}5", "a{=}b", "a{-}b", "a{:}b", "a{\\cdot }b", "a{(}b"] {
+            XCTAssertEqual(parse(latex)?.atoms[1].type, .ordinary, latex)
+            assertRoundTrip(latex)
+        }
+        // an argument is not a group of its own
+        XCTAssertEqual(parse("\\frac{}{a}")?.atoms.count, 1)
+        XCTAssertEqual((parse("\\frac{}{a}")?.atoms[0] as? MTFraction)?.numerator?.atoms.count, 0)
+        XCTAssertEqual(parse("x^{+}")?.atoms[0].superScript?.atoms[0].type, .binaryOperator)
+        XCTAssertLessThan(display("1{,}5").width, display("1,5").width)
+    }
+
     // MARK: Arrows
 
     private let doubleArrows = ["xrightleftarrows", "xrightleftharpoons", "xrightequilibrium", "xleftequilibrium"]

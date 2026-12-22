@@ -441,6 +441,7 @@ public struct MTMathListBuilder {
             } else if char == "{" {
                 // this puts us in a recursive routine, and sets oneCharOnly to false and no stop character
                 if let subList = self.buildInternal(false, stopChar: "}") {
+                    if !oneCharOnly { Self.makeGroupOrdinary(subList) }
                     prevAtom = subList.atoms.last
                     list.append(subList)
                     if oneCharOnly {
@@ -576,6 +577,32 @@ public struct MTMathListBuilder {
     }
     
     
+    /// The types whose spacing a group of braces takes away.
+    private static let spacedTypes: Set<MTMathAtomType> = [.binaryOperator, .relation, .punctuation, .open, .close]
+
+    /// In TeX a group is an ordinary atom. That shows when it is empty (`{}+x` has a binary plus) and when
+    /// it holds a single symbol (`1{,}5` has no space after the comma).
+    private static func makeGroupOrdinary(_ list: MTMathList) {
+        if list.atoms.isEmpty {
+            list.add(MTMathAtom(type: .ordinary, value: ""))
+        } else if list.atoms.count == 1, spacedTypes.contains(list.atoms[0].type) {
+            list.atoms[0].type = .ordinary
+        }
+    }
+
+    /// Whether the atom is an ordinary one that would be read as another type without braces around it.
+    private static func needsBraces(_ atom: MTMathAtom) -> Bool {
+        guard atom.type == .ordinary, atom.nucleus.count == 1, let character = atom.nucleus.first else { return false }
+        if character == "\u{2212}" || character == "\u{2236}" { return true }
+        let written: MTMathAtom?
+        if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
+            written = MTMathAtomFactory.atom(forLatexSymbol: command)
+        } else {
+            written = MTMathAtomFactory.atom(forCharacter: character)
+        }
+        return written.map { spacedTypes.contains($0.type) } ?? false
+    }
+
     // MARK: - MTMathList to LaTeX conversion
     
     /// This converts the MTMathList to LaTeX.
@@ -832,19 +859,22 @@ public struct MTMathListBuilder {
                     }
                 } else if atom.nucleus.isEmpty {
                     str += "{}"
-                } else if atom.nucleus == "\u{2236}" {
-                    // math colon
-                    str += ":"
-                } else if atom.nucleus == "\u{2212}" {
-                    // math minus
-                    str += "-"
                 } else {
-                    if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
+                    let isGroup = Self.needsBraces(atom)
+                    if isGroup { str += "{" }
+                    if atom.nucleus == "\u{2236}" {
+                        // math colon
+                        str += ":"
+                    } else if atom.nucleus == "\u{2212}" {
+                        // math minus
+                        str += "-"
+                    } else if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
                         str += "\\\(command) "
                     } else {
                         // A minus sign is U+2212, so this is a hyphen, which only text can contain.
                         str += atom.nucleus.replacingOccurrences(of: "-", with: "\\text{-}")
                     }
+                    if isGroup { str += "}" }
                 }
                 
                 if currentfontStyle != .defaultStyle && (atom.superScript != nil || atom.subScript != nil) {
