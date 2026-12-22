@@ -3583,6 +3583,12 @@ final class MTMathListBuilderTests: XCTestCase {
         XCTAssertEqual(op?.subScript?.atoms.first?.nucleus, "x")
     }
 
+    func testScriptsKeepTheirOwnFontStyle() throws {
+        for (source, expected) in [("\\mathrm{d}^n", "\\mathrm{d}^{n}"),
+                                   ("\\mathbf{ab}_i c", "\\mathbf{ab}_{i}c"),
+                                   ("\\mathrm{d^n}", "\\mathrm{d}^{\\mathrm{n}}")] {
+            let list = MTMathListBuilder.build(fromString: source)
+            XCTAssertEqual(MTMathListBuilder.mathListToString(list), expected)
+        }
+    }
 }
-
-

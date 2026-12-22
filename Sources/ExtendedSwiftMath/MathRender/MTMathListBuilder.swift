@@ -829,6 +829,12 @@ public struct MTMathListBuilder {
                     }
                 }
                 
+                if currentfontStyle != .defaultStyle && (atom.superScript != nil || atom.subScript != nil) {
+                    // The scripts have font styles of their own, so they go outside the braces.
+                    str += "}"
+                    currentfontStyle = .defaultStyle
+                }
+
                 if atom.superScript != nil {
                     str += "^{\(mathListToString(atom.superScript!))}"
                 }
