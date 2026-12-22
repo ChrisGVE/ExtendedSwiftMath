@@ -3578,5 +3578,20 @@ final class MTTypesetterTests: XCTestCase {
         }
     }
 
+    func testMiddleDelimiterDividesContent() throws {
+        // Neighbouring atoms are merged before typesetting, but never across the delimiter.
+        let font = MTFontManager.fontManager.defaultFont
+        func width(_ latex: String) -> CGFloat {
+            MTTypesetter.createLineForMathList(MTMathListBuilder.build(fromString: latex), font: font, style: .display)!.width
+        }
+        for (left, right) in [("123", "x"), ("123", "45"), ("a", "b"), ("a+", "-b")] {
+            let source = "\\left(\(left)\\middle|\(right)\\right)"
+            let line = MTTypesetter.createLineForMathList(MTMathListBuilder.build(fromString: source), font: font, style: .display)!
+            let inner = try XCTUnwrap(line.subDisplays.first as? MTMathListDisplay)
+            // left delimiter, content, bar, content, right delimiter
+            XCTAssertEqual(inner.subDisplays.count, 5, source)
+            XCTAssertEqual(inner.subDisplays[1].width, width(left), accuracy: 0.01, source)
+            XCTAssertEqual(inner.subDisplays[3].width, width(right), accuracy: 0.01, source)
+        }
+    }
 }
-

@@ -526,8 +526,8 @@ public class MTInner: MTMathAtom {
         super.init(inner)
         self.type = .inner
         self.innerList = MTMathList(inner?.innerList)
-        self.leftBoundary = MTMathAtom(inner?.leftBoundary)
-        self.rightBoundary = MTMathAtom(inner?.rightBoundary)
+        self.leftBoundary = inner?.leftBoundary.map { MTMathAtom($0) }
+        self.rightBoundary = inner?.rightBoundary.map { MTMathAtom($0) }
         self.delimiterHeight = inner?.delimiterHeight
         self.middleDelimiters = (inner?.middleDelimiters ?? []).map { ($0.index, MTMathAtom($0.delimiter)) }
     }
@@ -557,7 +557,10 @@ public class MTInner: MTMathAtom {
     
     override func finalizeInPlace() {
         super.finalizeInPlace()
-        self.innerList?.finalizeInPlace()
+        guard let innerList = self.innerList else { return }
+        // Finalizing joins the digits of a number, so the atoms after them change index.
+        let indices = innerList.finalizeInPlace(dividedAt: self.middleDelimiters.map { $0.index })
+        self.middleDelimiters = zip(indices, self.middleDelimiters).map { ($0, $1.delimiter) }
     }
 }
 
@@ -1122,15 +1125,31 @@ public class MTMathList : NSObject {
     }
 
     /// Finalizes this list and everything nested in it. Only for a list that nothing else refers to.
-    func finalizeInPlace() { MTStackGuard.run { self.finalizeAtoms() } }
+    func finalizeInPlace() { _ = self.finalizeInPlace(dividedAt: []) }
 
-    private func finalizeAtoms() {
+    /// The same for a list which `\middle` delimiters divide at the given atom indices. Atoms on
+    /// either side of a delimiter are not neighbours. Returns the indices in the finalized list.
+    func finalizeInPlace(dividedAt indices: [Int]) -> [Int] {
+        MTStackGuard.run { self.finalizeAtoms(dividedAt: indices) }
+    }
+
+    private func finalizeAtoms(dividedAt indices: [Int]) -> [Int] {
         let finalizedList = MTMathList()
         let zeroRange = NSMakeRange(0, 0)
 
+        var newIndices = indices
         var prevNode: MTMathAtom? = nil
-        for newNode in self.atoms {
+        for (position, newNode) in self.atoms.enumerated() {
             newNode.finalizeInPlace()
+            let isDivided = indices.contains(position)
+            if isDivided {
+                for i in indices.indices where indices[i] == position {
+                    newIndices[i] = finalizedList.atoms.count
+                }
+                if prevNode?.type == .binaryOperator {
+                    prevNode!.type = .unaryOperator
+                }
+            }
 
             if NSEqualRanges(zeroRange, newNode.indexRange) {
                 let index = prevNode == nil ? 0 : prevNode!.indexRange.location + prevNode!.indexRange.length
@@ -1139,7 +1158,7 @@ public class MTMathList : NSObject {
             
             switch newNode.type {
             case .binaryOperator:
-                if isNotBinaryOperator(prevNode)  {
+                if isDivided || isNotBinaryOperator(prevNode)  {
                     newNode.type = .unaryOperator
                 }
             case .relation, .punctuation, .close:
@@ -1147,7 +1166,7 @@ public class MTMathList : NSObject {
                     prevNode!.type = .unaryOperator
                 }
             case .number:
-                if prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil {
+                if !isDivided && prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil {
                     prevNode!.fuse(with: newNode)
                     continue // skip the current node, we are done here.
                 }
@@ -1159,7 +1178,11 @@ public class MTMathList : NSObject {
         if prevNode != nil && prevNode!.type == .binaryOperator {
             prevNode!.type = .unaryOperator
         }
+        for i in indices.indices where indices[i] >= self.atoms.count {
+            newIndices[i] = finalizedList.atoms.count
+        }
         self.atoms = finalizedList.atoms
+        return newIndices
     }
     
     public init(atoms: [MTMathAtom]) {

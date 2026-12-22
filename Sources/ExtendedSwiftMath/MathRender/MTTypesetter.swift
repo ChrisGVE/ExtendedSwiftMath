@@ -2444,6 +2444,11 @@ class MTTypesetter {
         // reuse it for both the delimiter-height calculation and the laid-out content.
         var innerListDisplay: MTMathListDisplay? = nil
 
+        // \middle delimiters divide the content into segments which are typeset separately,
+        // also at most once.
+        let middles = inner!.middleDelimiters.sorted { $0.index < $1.index }
+        var segmentDisplays = [MTMathListDisplay]()
+
         // Check if we have an explicit delimiter height (from \big, \Big, etc.)
         if let delimiterMultiplier = inner!.delimiterHeight {
             // delimiterHeight is a multiplier (e.g., 1.2, 1.8, 2.4, 3.0)
@@ -2451,10 +2456,22 @@ class MTTypesetter {
             glyphHeight = styleFont.fontSize * delimiterMultiplier
         } else {
             // Calculate height based on inner content (for \left...\right)
-            innerListDisplay = MTTypesetter.createLineForMathList(inner!.innerList, font:font, style:style, cramped:cramped, spaced:true, maxWidth:maxWidth)
+            if middles.isEmpty {
+                innerListDisplay = MTTypesetter.createLineForMathList(inner!.innerList, font:font, style:style, cramped:cramped, spaced:true, maxWidth:maxWidth)
+                segmentDisplays = [innerListDisplay!]
+            } else {
+                let allAtoms = inner!.innerList?.atoms ?? []
+                var start = 0
+                for index in middles.map({ $0.index }) + [allAtoms.count] {
+                    let end = max(start, min(index, allAtoms.count))
+                    let segment = MTMathList(atoms: Array(allAtoms[start..<end]))
+                    segmentDisplays.append(MTTypesetter.createLineForMathList(segment, font:font, style:style, cramped:cramped, spaced:true, maxWidth:maxWidth)!)
+                    start = end
+                }
+            }
             let axisHeight = styleFont.mathTable!.axisHeight
             // delta is the max distance from the axis
-            let delta = max(innerListDisplay!.ascent - axisHeight, innerListDisplay!.descent + axisHeight);
+            let delta = segmentDisplays.map { max($0.ascent - axisHeight, $0.descent + axisHeight) }.max()!
             let d1 = (delta / 500) * MTTypesetter.kDelimiterFactor;  // This represents atleast 90% of the formula
             let d2 = 2 * delta - MTTypesetter.kDelimiterShortfallPoints;  // This represents a shortfall of 5pt
             // The size of the delimiter glyph should cover at least 90% of the formula or
@@ -2474,7 +2491,6 @@ class MTTypesetter {
         // Only include inner content if not using explicit delimiter height
         // (explicit height commands like \big produce standalone delimiters)
         if inner!.delimiterHeight == nil {
-            let middles = inner!.middleDelimiters.sorted { $0.index < $1.index }
             if middles.isEmpty {
                 // Reuse the display already typeset above for the height calculation
                 // (delimiterHeight == nil guarantees it was created); only fall back to
@@ -2486,33 +2502,19 @@ class MTTypesetter {
                 position.x += innerListDisplay!.width;
                 innerElements.append(innerListDisplay!)
             } else {
-                // Split the inner content at each \middle delimiter, typeset each segment,
-                // and interleave the middle delimiters stretched to the full glyph height.
-                let allAtoms = inner!.innerList?.atoms ?? []
-                var segStart = 0
-                func appendSegment(_ from: Int, _ to: Int) {
-                    let seg = MTMathList()
-                    if from < to {
-                        for atom in allAtoms[from..<to] { seg.add(atom.finalized) }
-                    }
-                    if let segDisplay = MTTypesetter.createLineForMathList(seg, font:font, style:style, cramped:cramped, spaced:true, maxWidth:maxWidth) {
-                        segDisplay.position = position
-                        position.x += segDisplay.width
-                        innerElements.append(segDisplay)
-                    }
-                }
-                for middle in middles {
-                    let clamped = max(segStart, min(middle.index, allAtoms.count))
-                    appendSegment(segStart, clamped)
-                    if !middle.delimiter.nucleus.isEmpty,
-                       let midGlyph = self.findGlyphForBoundary(middle.delimiter.nucleus, withHeight: glyphHeight) {
+                // Interleave the segments typeset above with the middle delimiters, which are
+                // stretched to the full glyph height.
+                for (i, segmentDisplay) in segmentDisplays.enumerated() {
+                    segmentDisplay.position = position
+                    position.x += segmentDisplay.width
+                    innerElements.append(segmentDisplay)
+                    if i < middles.count, !middles[i].delimiter.nucleus.isEmpty,
+                       let midGlyph = self.findGlyphForBoundary(middles[i].delimiter.nucleus, withHeight: glyphHeight) {
                         midGlyph.position = position
                         position.x += midGlyph.width
                         innerElements.append(midGlyph)
                     }
-                    segStart = clamped
                 }
-                appendSegment(segStart, allAtoms.count)
             }
         }
 
