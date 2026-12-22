@@ -9,10 +9,12 @@ import Foundation
 
 extension MTMathListBuilder {
 
-    /// Reads the argument of `\ce` and parses the formula in it. Returns nil and sets the error if it is invalid.
-    mutating func chemicalFormula() -> MTMathList? {
-        guard let source = self.chemicalArgument(of: "ce") else { return nil }
-        let list = MTMhchemParser.formula(source, 0 ..< source.text.count)
+    /// Reads the argument of `\ce` or `\pu` and parses the formula or the quantity in it. Returns nil and sets the
+    /// error if it is invalid.
+    mutating func chemicalNotation(of command: String) -> MTMathList? {
+        guard let source = self.chemicalArgument(of: command) else { return nil }
+        let range = 0 ..< source.text.count
+        let list = command == "pu" ? MTMhchemUnitParser.quantity(source, range) : MTMhchemParser.formula(source, range)
         if let error = source.error {
             if self.error == nil { self.error = error }
             return nil

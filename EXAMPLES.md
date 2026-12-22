@@ -243,6 +243,24 @@ These commands follow the LaTeX `physics` package:
 
 A formula breaks across lines like any other expression when `preferredMaxLayoutWidth` is set.
 
+## Units
+```LaTeX
+\pu{1.2e3 kJ mol-1} \quad \pu{75.3 J//mol K} \quad \pu{25 °C}
+\ce{A ->[\pu{25 °C}][\pu{100 kPa}] B}
+```
+
+`\pu` of the `mhchem` package writes a number and its units:
+
+| Notation | Meaning |
+| --- | --- |
+| `12345.6789 kg` | Digits in groups of three |
+| `1.2e3`, `1.2E3`, `1.2x10^3` | Powers of ten, with a dot or a cross |
+| `10-20 m`, `5 +- 0.1 V`, `1.234(5) g` | Ranges and uncertainties |
+| `mm2`, `mol-1`, `m^{-1}` | Exponents |
+| `J s`, `J*s`, `kg.m2` | Products, with a space or a dot |
+| `kJ/mol`, `kJ//mol` | Quotients, with a slash or as a fraction |
+| `°C`, `^oC`, `\mu m`, `\Omega` | Symbols |
+
 ## Custom Operators
 ```LaTeX
 \operatorname{argmax}_{x \in \mathbb{R}} f(x) = \operatorname*{lim}_{n \to \infty} a_n

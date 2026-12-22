@@ -2,7 +2,7 @@
 //  MTMhchemParser.swift
 //  ExtendedSwiftMath
 //
-//  The notation of the LaTeX `mhchem` package: chemical formulas (\ce).
+//  The notation of the LaTeX `mhchem` package: chemical formulas (\ce). Units (\pu) are in MTMhchemParser+Units.swift.
 //
 
 import Foundation
@@ -25,6 +25,9 @@ final class MTMhchemSource {
             switch character {
             case "\u{2212}", "\u{2013}", "\u{2014}", "\u{2010}": text.append("-")
             case "\u{2026}": text.append(contentsOf: "...")
+            // the micro and ohm signs, which not every font has
+            case "\u{00B5}": text.append("\u{03BC}")
+            case "\u{2126}": text.append("\u{03A9}")
             case "\n", "\r\n", "\r", "\t": text.append(" ")
             default: text.append(character)
             }
@@ -172,7 +175,7 @@ struct MTMhchemParser {
     private var beganWithBond = false
     private var bracketDepth = 0
 
-    private init(source: MTMhchemSource, range: Range<Int>) {
+    init(source: MTMhchemSource, range: Range<Int>) {
         self.source = source
         self.position = range.lowerBound
         self.end = range.upperBound

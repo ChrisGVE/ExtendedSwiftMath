@@ -511,9 +511,9 @@ public struct MTMathListBuilder {
                     }
                     continue
                 }
-                if command == "ce" {
+                if command == "ce" || command == "pu" {
                     // A formula is a list and not a single atom, so that it can wrap and its last atom takes scripts.
-                    guard let formula = self.chemicalFormula() else { return nil }
+                    guard let formula = self.chemicalNotation(of: command) else { return nil }
                     prevAtom = formula.atoms.last
                     list.append(formula)
                     if oneCharOnly {

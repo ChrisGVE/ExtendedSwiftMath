@@ -1,15 +1,15 @@
 import XCTest
 @testable import ExtendedSwiftMath
 
-/// Tests for `\ce` of the LaTeX `mhchem` package. The formulas are the examples of its manual
+/// Tests for `\ce` and `\pu` of the LaTeX `mhchem` package. The formulas are the examples of its manual
 /// (https://mhchem.github.io/MathJax-mhchem/), and the expected atoms agree with its reference implementation.
 final class MhchemPackageTests: XCTestCase {
 
     /// Parses the formula and writes it as LaTeX, with `\mathrm` shortened to `\R` and bonds to `<...>`.
     /// Checks that parsing the LaTeX again gives the same.
-    private func written(_ formula: String, file: StaticString = #filePath, line: UInt = #line) -> String {
+    private func written(_ formula: String, command: String = "ce", file: StaticString = #filePath, line: UInt = #line) -> String {
         var error: NSError? = nil
-        let list = MTMathListBuilder.build(fromString: "\\ce{\(formula)}", error: &error)
+        let list = MTMathListBuilder.build(fromString: "\\\(command){\(formula)}", error: &error)
         XCTAssertNil(error, formula, file: file, line: line)
         let latex = MTMathListBuilder.mathListToString(list)
         let again = MTMathListBuilder.build(fromString: latex, error: &error)
@@ -20,9 +20,9 @@ final class MhchemPackageTests: XCTestCase {
             .replacingOccurrences(of: "\\mathrm", with: "\\R")
     }
 
-    private func check(_ examples: [(String, String)], file: StaticString = #filePath, line: UInt = #line) {
+    private func check(_ examples: [(String, String)], command: String = "ce", file: StaticString = #filePath, line: UInt = #line) {
         for (formula, expected) in examples {
-            XCTAssertEqual(written(formula, file: file, line: line), expected, formula, file: file, line: line)
+            XCTAssertEqual(written(formula, command: command, file: file, line: line), expected, formula, file: file, line: line)
         }
     }
 
@@ -167,6 +167,105 @@ final class MhchemPackageTests: XCTestCase {
         ])
     }
 
+    // MARK: Units
+
+    func testNumbers() throws {
+        check([
+            ("123 kJ", "123\\  \\R{kJ}"),
+            ("-5.2 kJ", "{-}5.2\\  \\R{kJ}"),
+            ("1234 kg", "1234\\  \\R{kg}"),
+            ("12345.67891 kg", "12\\mkern2.0mu345.678\\mkern2.0mu91\\  \\R{kg}"),
+            ("10 000 m", "10\\mkern2.0mu000\\  \\R{m}"),
+            ("1,5 g", "1{,}5\\  \\R{g}"),
+            ("1,234,567 g", "1{,}234{,}567\\  \\R{g}"),
+            ("1.234(5) g", "1.234(5)\\  \\R{g}"),
+            ("$x$ kJ", "x\\  \\R{kJ}"),
+            ("100", "100"),
+        ], command: "pu")
+    }
+
+    func testPowersOfTen() throws {
+        check([
+            ("1.2e3 kJ", "1.2\\cdot 10^{3}\\  \\R{kJ}"),
+            ("1,2e3 kJ", "1{,}2\\cdot 10^{3}\\  \\R{kJ}"),
+            ("1.2E-3 kJ", "1.2\\times 10^{{-}3}\\  \\R{kJ}"),
+            ("1.2x10^3 kJ", "1.2\\times 10^{3}\\  \\R{kJ}"),
+            ("1.2 x 10^{-3} kJ", "1.2\\times 10^{-3}\\  \\R{kJ}"),
+            ("1.2*10^3 kJ", "1.2\\cdot 10^{3}\\  \\R{kJ}"),
+            ("1.2\\times10^3 kJ", "1.2\\times 10^{3}\\  \\R{kJ}"),
+            ("e3 kJ", "10^{3}\\  \\R{kJ}"),
+        ], command: "pu")
+    }
+
+    func testRangesAndOperators() throws {
+        check([
+            ("10-20 m", "10-20\\  \\R{m}"),
+            ("\u{00B1}5 V", "{\\pm }5\\  \\R{V}"),
+            ("5 +- 0.1 V", "5\\pm 0.1\\  \\R{V}"),
+            ("(5.0 +- 0.1) m", "(5.0\\pm 0.1)\\  \\R{m}"),
+            ("<100 kJ", "<100\\  \\R{kJ}"),
+            ("1/2 kJ", "1/2\\  \\R{kJ}"),
+            ("1 eV = 1.6e-19 J", "1\\  \\R{eV}=1.6\\cdot 10^{{-}19}\\  \\R{J}"),
+        ], command: "pu")
+    }
+
+    func testUnits() throws {
+        check([
+            ("123 mm2", "123\\  \\R{mm}^{2}"),
+            ("123 J s", "123\\  \\R{J}\\, \\R{s}"),
+            ("123 J*s", "123\\  \\R{J}\\mkern1.0mu{\\cdot }\\mkern1.0mu\\R{s}"),
+            ("kJ mol-1", "\\R{kJ}\\, \\R{mol}^{{-}1}"),
+            ("kJ mol^{-1}", "\\R{kJ}\\, \\R{mol}^{-1}"),
+            ("kJ/mol", "\\R{kJ}/\\R{mol}"),
+            ("5/s", "5/\\R{s}"),
+            ("kJ/(mol K)", "\\R{kJ}\\, /\\, (\\R{mol}\\, \\R{K})"),
+            ("kg.m2/s2", "\\R{kg}\\mkern1.0mu{\\cdot }\\mkern1.0mu\\R{m}^{2}\\, /\\, \\R{s}^{2}"),
+            ("kJ/100 g", "\\R{kJ}\\, /\\, 100\\, \\R{g}"),
+            ("5 min.", "5\\  \\R{min.}"),
+            ("5~V", "5\\  \\R{V}"),
+            ("{Counts} s-1", "\\R{Counts}\\, \\R{s}^{{-}1}"),
+            ("J_{th}", "\\R{J}_{\\R{th}}"),
+            ("V_$x$", "\\R{V}_{x}"),
+            ("5 %", "5\\  \\R{\\% }"),
+        ], command: "pu")
+    }
+
+    func testFractionsOfUnits() throws {
+        check([
+            ("123 kJ//mol", "123\\  \\genfrac{}{}{}{2}{\\R{kJ}}{\\R{mol}}"),
+            ("J // mol K", "\\genfrac{}{}{}{2}{\\R{J}}{\\R{mol}\\, \\R{K}}"),
+            ("1//2 kJ", "\\genfrac{}{}{}{2}{1}{2\\, \\R{kJ}}"),
+        ], command: "pu")
+    }
+
+    func testSymbolsOfUnits() throws {
+        for celsius in ["25 \u{00B0}C", "25\u{00B0}C", "25 ^oC", "25^oC", "25 ^\\circ C", "25 ^{\\circ}C", "25 \\degree C"] {
+            XCTAssertEqual(written(celsius, command: "pu"), "25\\  \\R{\\degree C}", celsius)
+        }
+        for micrometer in ["1 \\mu m", "1 \\mu{}m", "1 \u{00B5}m", "1 \u{03BC}m"] {
+            XCTAssertEqual(written(micrometer, command: "pu"), "1\\  \\R{\\mu m}", micrometer)
+        }
+        check([
+            ("1 \u{2126}", "1\\  \\R{\\Omega }"),
+            ("90\u{00B0}", "90\\R{\\degree }"),
+            ("5\u{00B0}3'20''", "5\\R{\\degree }3^{\\prime }20^{\\prime \\prime }"),
+        ], command: "pu")
+    }
+
+    func testUnitsInFormula() throws {
+        check([
+            ("A ->[\\pu{25 kPa}] B", "\\R{A}\\xrightarrow{25\\  \\R{kPa}}\\R{B}"),
+        ])
+    }
+
+    func testUnitErrors() throws {
+        for latex in ["\\pu", "\\pu m", "\\pu{1 m", "\\pu{$x}", "\\pu{1 \\unknown}", "\\pu{1 m^{\\unknown}}", "\\pu{1 \\\\ m}"] {
+            var error: NSError? = nil
+            XCTAssertNil(MTMathListBuilder.build(fromString: latex, error: &error), latex)
+            XCTAssertNotNil(error, latex)
+        }
+    }
+
     func testScriptsAfterCommand() throws {
         let list = MTMathListBuilder.build(fromString: "x\\ce{SO4}^{2-}")
         XCTAssertEqual(MTMathListBuilder.mathListToString(list), "x\\mathrm{SO}^{2-}_{4}")
@@ -186,11 +285,20 @@ final class MhchemPackageTests: XCTestCase {
 
     /// Whatever the input, the parser has to end.
     func testAnyCombinationOfTokens() throws {
-        let tokens = ["A", "2", "^", "_", "+", "-", "=", " ", "(", ")", "'", ".", ",", "v", "{}", "$x$", "\\mu ", "->", "[", "]", "&", "é"]
+        let formulaTokens = ["A", "2", "^", "_", "+", "-", "=", " ", "(", ")", "'", ".", ",", "v", "{}", "$x$", "\\mu ", "->", "[", "]", "&", "é"]
+        self.checkCombinations(of: formulaTokens, command: "ce")
+    }
+
+    func testAnyCombinationOfUnitTokens() throws {
+        let unitTokens = ["m", "2", "e3", "x", "^", "_", "+", "-", " ", "(", ")", "'", ".", "/", "//", "*", "{}", "$x$", "\\mu ", "\\pm ", "\u{00B0}"]
+        self.checkCombinations(of: unitTokens, command: "pu")
+    }
+
+    private func checkCombinations(of tokens: [String], command: String) {
         let font = MTFontManager.fontManager.defaultFont
         var failed = [String]()
         for a in tokens { for b in tokens { for c in tokens {
-            let list = MTMathListBuilder.build(fromString: "\\ce{\(a)\(b)\(c)}")
+            let list = MTMathListBuilder.build(fromString: "\\\(command){\(a)\(b)\(c)}")
             if list == nil || MTTypesetter.createLineForMathList(list!.finalized, font: font, style: .display) == nil {
                 failed.append(a + b + c)
             }
@@ -199,7 +307,7 @@ final class MhchemPackageTests: XCTestCase {
     }
 
     func testDeepNesting() throws {
-        for (open, close) in [("\\ce{", "}"), ("\\ce{A^{$\\ce{", "}$}}"), ("\\ce{{", "}}")] {
+        for (open, close) in [("\\ce{", "}"), ("\\ce{A^{$\\ce{", "}$}}"), ("\\ce{{", "}}"), ("\\pu{$", "$}"), ("\\pu{m//", "}")] {
             let depth = open == "\\ce{" ? 3000 : 300
             let latex = String(repeating: open, count: depth) + "H2" + String(repeating: close, count: depth)
             XCTAssertNotNil(MTMathListBuilder.build(fromString: latex), open)
