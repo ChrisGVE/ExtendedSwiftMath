@@ -2243,7 +2243,10 @@ class MTTypesetter {
     
     func constructGlyphWithParts(_ parts:[GlyphPart], glyphHeight:CGFloat, glyphs:inout [NSNumber], offsets:inout [NSNumber], height:inout CGFloat) {
         // Loop forever until the glyph height is valid
-        for numExtenders in 0..<Int.max {
+        var numExtenders = -1
+        var maxHeightWithTwoExtenders = CGFloat(0)
+        while true {
+            numExtenders += 1
             var glyphsRv = [NSNumber]()
             var offsetsRv = [NSNumber]()
             
@@ -2302,6 +2305,14 @@ class MTTypesetter {
                 offsets = offsetsRv
                 height = lastOffset + prev!.fullAdvance;
                 return;
+            }
+            // From two extenders on, each further one adds the same height. Skip the counts that are still too
+            // short: building them all makes a tall glyph quadratically slow.
+            if numExtenders == 2 {
+                maxHeightWithTwoExtenders = maxHeight
+            } else if numExtenders == 3 && maxDelta >= 0 && maxHeight > maxHeightWithTwoExtenders {
+                let missingExtenders = Int((glyphHeight - maxHeight) / (maxHeight - maxHeightWithTwoExtenders))
+                numExtenders += max(0, missingExtenders - 1)
             }
         }
     }
