@@ -222,6 +222,22 @@ These commands follow the LaTeX `physics` package:
 | `\pdv{x}`, `\pdv{f}{x}`, `\pdv[n]{f}{x}`, `\pdv{f}{x}{y}` | Partial derivative; the last form is the mixed second derivative |
 | `\dv*{f}{x}`, `\pdv*{f}{x}` | The same on one line, with a slash |
 
+## Brackets and Derivatives
+```LaTeX
+\pd{u}{t} = \br{\br{x-a}^2 + \br{y-b}^2}^{\frac{1}{2}} \pd{u}{x,x,y}
+```
+
+`\br`, `\od` and `\pd` follow the LaTeX `bropd` package:
+
+| Command | Result |
+| --- | --- |
+| `\br{x}` | Brackets that grow with the content. Around other `\br`, they change from `( )` to `[ ]` and `\{ \}` |
+| `\od{y}{x}`, `\od[n]{y}{x}` | Derivative, with an optional order |
+| `\pd{u}{x}`, `\pd[n]{u}{x}` | Partial derivative, with an optional order |
+| `\pd{u}{x,x,t}` | Partial derivative by several variables. The orders are counted |
+| `\pd{}{x}{a+b}` | Partial derivative in front of brackets |
+| `\odd{y}{x}{n}`, `\pdd{u}{x}{y}` | The same as `\od[n]{y}{x}` and `\pd{u}{x,y}`. They are not part of the package |
+
 ## Chemical Formulas
 ```LaTeX
 \ce{SO4^2- + Ba^2+ -> BaSO4 v}

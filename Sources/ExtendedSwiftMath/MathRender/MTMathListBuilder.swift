@@ -92,6 +92,8 @@ public struct MTMathListBuilder {
     var currentEnv: MTEnvProperties?
     var currentFontStyle:MTFontStyle
     var spacesAllowed:Bool
+    /// How many levels of `\br` the part read last contains.
+    var bracketLevels = 0
     var mathMode: MathMode = .display
 
     /** Contains any error that occurred during parsing. */
@@ -511,11 +513,10 @@ public struct MTMathListBuilder {
                     }
                     continue
                 }
-                if command == "ce" || command == "pu" {
-                    // A formula is a list and not a single atom, so that it can wrap and its last atom takes scripts.
-                    guard let formula = self.chemicalNotation(of: command) else { return nil }
-                    prevAtom = formula.atoms.last
-                    list.append(formula)
+                if Self.listCommands.contains(command) {
+                    guard let result = self.listForCommand(command) else { return nil }
+                    prevAtom = result.atoms.last
+                    list.append(result)
                     if oneCharOnly {
                         return list
                     }
@@ -587,6 +588,13 @@ public struct MTMathListBuilder {
     }
     
     
+    /// Commands that give a list and not a single atom, so that it can wrap and its last atom takes scripts.
+    private static let listCommands: Set<String> = ["ce", "pu", "pd"]
+
+    private mutating func listForCommand(_ command: String) -> MTMathList? {
+        command == "pd" ? self.partialDerivative(command) : self.chemicalNotation(of: command)
+    }
+
     /// The types whose spacing a group of braces takes away.
     private static let spacedTypes: Set<MTMathAtomType> = [.binaryOperator, .relation, .punctuation, .open, .close]
 
@@ -1390,6 +1398,8 @@ public struct MTMathListBuilder {
 
             return inner
         } else if let atom = self.physicsAtom(forCommand: command) {
+            return atom
+        } else if let atom = self.bropdAtom(forCommand: command) {
             return atom
         } else {
             // A package command with a bad argument has already set its own error.

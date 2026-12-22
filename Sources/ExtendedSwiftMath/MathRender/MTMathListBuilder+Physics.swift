@@ -40,7 +40,7 @@ extension MTMathListBuilder {
     // MARK: - Arguments
 
     /// Whether the next character other than a space is `character`. Consumes only the spaces.
-    private mutating func nextIs(_ character: Character) -> Bool {
+    mutating func nextIs(_ character: Character) -> Bool {
         while self.hasCharacters && self.string[self.currentCharIndex] == " " {
             _ = self.getNextCharacter()
         }
@@ -48,12 +48,19 @@ extension MTMathListBuilder {
     }
 
     /// Reads an argument, and sets an error if there is none.
-    private mutating func requiredArgument(of command: String) -> MTMathList? {
+    mutating func requiredArgument(of command: String) -> MTMathList? {
         if self.nextIs("}") || !self.hasCharacters {
             self.setError(.invalidCommand, message: "Missing argument for \\\(command)")
             return nil
         }
         return self.buildInternal(true)
+    }
+
+    /// Reads an argument in square brackets if there is one.
+    mutating func optionalArgument() -> MTMathList? {
+        guard self.nextIs("[") else { return nil }
+        _ = self.getNextCharacter()
+        return self.buildInternal(false, stopChar: "]")
     }
 
     /// Reads an argument only if it is in braces, as `physics` does for its optional ones.
@@ -64,7 +71,7 @@ extension MTMathListBuilder {
     // MARK: - Delimiters
 
     /// Puts the content between two delimiters. They grow with the content if `stretches`.
-    private func delimited(_ left: String, _ content: MTMathList?, _ right: String, stretches: Bool = true) -> MTInner {
+    func delimited(_ left: String, _ content: MTMathList?, _ right: String, stretches: Bool = true) -> MTInner {
         let inner = MTInner()
         let leftBoundary = MTMathAtomFactory.boundary(forDelimiter: left)
         let rightBoundary = MTMathAtomFactory.boundary(forDelimiter: right)
@@ -139,11 +146,7 @@ extension MTMathListBuilder {
     private mutating func derivative(_ command: String) -> MTMathAtom? {
         let isPartial = command.hasPrefix("p")
 
-        var order: MTMathList? = nil
-        if self.nextIs("[") {
-            _ = self.getNextCharacter()
-            order = self.buildInternal(false, stopChar: "]")
-        }
+        var order = self.optionalArgument()
         guard let first = self.requiredArgument(of: command) else { return nil }
         let variable = self.bracedArgument()
         let secondVariable = isPartial && variable != nil ? self.bracedArgument() : nil
@@ -153,30 +156,33 @@ extension MTMathListBuilder {
             order = MTMathList(atoms: [MTMathAtomFactory.atom(forCharacter: "2")!])
         }
 
-        let numerator = MTMathList()
-        numerator.add(Self.differential(isPartial: isPartial))
-        numerator.atoms[0].superScript = order
-        if variable != nil { numerator.append(first) }
+        var variables: [(MTMathList, order: MTMathList?)] = [(variable ?? first, secondVariable == nil ? order : nil)]
+        if let secondVariable = secondVariable { variables.append((secondVariable, nil)) }
+        let frac = Self.derivative(isPartial: isPartial, order: order, of: variable == nil ? MTMathList() : first, by: variables)
+        guard command.hasSuffix("*") else { return frac }
+
+        let inner = MTInner()
+        inner.innerList = MTMathList()
+        inner.innerList!.append(frac.numerator!)
+        inner.innerList!.add(MTMathAtomFactory.atom(forCharacter: "/"))
+        inner.innerList!.append(frac.denominator!)
+        return inner
+    }
+
+    /// The fraction of a derivative. Each variable has its own order.
+    static func derivative(isPartial: Bool, order: MTMathList?, of function: MTMathList,
+                           by variables: [(MTMathList, order: MTMathList?)]) -> MTFraction {
+        let frac = MTFraction()
+        frac.numerator = MTMathList(atom: Self.differential(isPartial: isPartial))
+        frac.numerator!.atoms[0].superScript = order
+        frac.numerator!.append(function)
 
         let denominator = MTMathList()
-        denominator.add(Self.differential(isPartial: isPartial))
-        denominator.append(variable ?? first)
-        if let secondVariable = secondVariable {
+        for (variable, order) in variables {
             denominator.add(Self.differential(isPartial: isPartial))
-            denominator.append(secondVariable)
-        } else if let order = order {
-            Self.addSuperscript(MTMathList(order), to: denominator)
+            denominator.append(variable)
+            if let order = order { Self.addSuperscript(MTMathList(order), to: denominator) }
         }
-
-        if command.hasSuffix("*") {
-            let inner = MTInner()
-            numerator.add(MTMathAtomFactory.atom(forCharacter: "/"))
-            numerator.append(denominator)
-            inner.innerList = numerator
-            return inner
-        }
-        let frac = MTFraction()
-        frac.numerator = numerator
         frac.denominator = denominator
         return frac
     }
