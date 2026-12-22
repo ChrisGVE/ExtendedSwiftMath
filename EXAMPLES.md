@@ -222,6 +222,13 @@ These commands follow the LaTeX `physics` package:
 | `\pdv{x}`, `\pdv{f}{x}`, `\pdv[n]{f}{x}`, `\pdv{f}{x}{y}` | Partial derivative; the last form is the mixed second derivative |
 | `\dv*{f}{x}`, `\pdv*{f}{x}` | The same on one line, with a slash |
 
+## AMS Symbols
+```LaTeX
+A \twoheadrightarrow B \quad a \lesssim b \quad x \triangleq y \quad \therefore\ \blacksquare
+```
+
+All symbols of the LaTeX `amssymb` package are available: arrows and harpoons (`\rightleftarrows`, `\upharpoonright`, `\circlearrowleft`), relations (`\lessgtr`, `\preccurlyeq`, `\Vdash`, `\trianglelefteq`) and their negations, binary operators (`\Cup`, `\leftthreetimes`), and shapes (`\bigstar`, `\lozenge`, `\blacktriangle`). A symbol that the selected math font does not contain is drawn from a system font.
+
 ## Brackets and Derivatives
 ```LaTeX
 \pd{u}{t} = \br{\br{x-a}^2 + \br{y-b}^2}^{\frac{1}{2}} \pd{u}{x,x,y}

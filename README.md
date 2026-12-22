@@ -477,6 +477,7 @@ This is a list of formula types that the library currently supports:
 * Chemical formulas and reactions with `\ce`, and quantities with units with `\pu`, of the `mhchem` package (see [EXAMPLES.md](EXAMPLES.md#chemical-formulas))
 * Commands of the `physics` package: `\abs`, `\norm`, `\vb`, `\va`, `\vu`, `\dv`, `\pdv` (see [EXAMPLES.md](EXAMPLES.md#physics-package))
 * Brackets and derivatives of the `bropd` package: `\br`, `\od`, `\pd` (see [EXAMPLES.md](EXAMPLES.md#brackets-and-derivatives))
+* All symbols of the `amssymb` package (see [EXAMPLES.md](EXAMPLES.md#ams-symbols))
 * Triangle and circle binary operators (`\triangleleft`, `\triangleright`, `\bigtriangleup`, `\bigtriangledown`, `\bigcirc`)
 * Most commonly used math symbols
 * Colors for both text and background
