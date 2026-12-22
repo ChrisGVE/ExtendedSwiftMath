@@ -284,9 +284,15 @@ public class MTMathAtom: NSObject {
     /// Returns a finalized copy of the atom
     public var finalized: MTMathAtom {
         let finalized : MTMathAtom = self.copy()
-        finalized.superScript = finalized.superScript?.finalized
-        finalized.subScript = finalized.subScript?.finalized
+        finalized.finalizeInPlace()
         return finalized
+    }
+
+    /// Finalizes the lists nested in this atom. `copy()` already copies them, so finalizing that one copy
+    /// in place keeps the cost linear, where copying again at each level would make it quadratic.
+    func finalizeInPlace() {
+        self.superScript?.finalizeInPlace()
+        self.subScript?.finalizeInPlace()
     }
     
     public var string:String {
@@ -402,11 +408,10 @@ public class MTFraction: MTMathAtom {
         return string
     }
     
-    override public var finalized: MTMathAtom {
-        let newFrac = super.finalized as! MTFraction
-        newFrac.numerator = newFrac.numerator?.finalized
-        newFrac.denominator = newFrac.denominator?.finalized
-        return newFrac
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.numerator?.finalizeInPlace()
+        self.denominator?.finalizeInPlace()
     }
     
 }
@@ -452,11 +457,10 @@ public class MTRadical: MTMathAtom {
         return string
     }
     
-    override public var finalized: MTMathAtom {
-        let newRad = super.finalized as! MTRadical
-        newRad.radicand = newRad.radicand?.finalized
-        newRad.degree = newRad.degree?.finalized
-        return newRad
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.radicand?.finalizeInPlace()
+        self.degree?.finalizeInPlace()
     }
 }
 
@@ -551,10 +555,9 @@ public class MTInner: MTMathAtom {
         return string
     }
     
-    override public var finalized: MTMathAtom {
-        let newInner = super.finalized as! MTInner
-        newInner.innerList = newInner.innerList?.finalized
-        return newInner
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 }
 
@@ -563,10 +566,9 @@ public class MTInner: MTMathAtom {
 public class MTOverLine: MTMathAtom {
     public var innerList:  MTMathList?
     
-    override public var finalized: MTMathAtom {
-        let newOverline = MTOverLine(self)
-        newOverline.innerList = newOverline.innerList?.finalized
-        return newOverline
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
     
     init(_ over: MTOverLine?) {
@@ -586,10 +588,9 @@ public class MTOverLine: MTMathAtom {
 public class MTUnderLine: MTMathAtom {
     public var innerList:  MTMathList?
     
-    override public var finalized: MTMathAtom {
-        let newUnderline = super.finalized as! MTUnderLine
-        newUnderline.innerList = newUnderline.innerList?.finalized
-        return newUnderline
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
     
     init(_ under: MTUnderLine?) {
@@ -615,12 +616,9 @@ public class MTAccent: MTMathAtom {
     /// vs regular fixed-size accent behavior (for \hat, \tilde).
     public var isWide: Bool = false
 
-    override public var finalized: MTMathAtom {
-        let newAccent = super.finalized as! MTAccent
-        newAccent.innerList = newAccent.innerList?.finalized
-        newAccent.isStretchy = self.isStretchy
-        newAccent.isWide = self.isWide
-        return newAccent
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 
     init(_ accent: MTAccent?) {
@@ -668,13 +666,11 @@ public class MTOverUnder: MTMathAtom {
         self.type = .overUnder
     }
 
-    override public var finalized: MTMathAtom {
-        let newOverUnder = super.finalized as! MTOverUnder
-        newOverUnder.base = newOverUnder.base?.finalized
-        newOverUnder.over = newOverUnder.over?.finalized
-        newOverUnder.under = newOverUnder.under?.finalized
-        newOverUnder.isStackrel = self.isStackrel
-        return newOverUnder
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.base?.finalizeInPlace()
+        self.over?.finalizeInPlace()
+        self.under?.finalizeInPlace()
     }
 }
 
@@ -711,11 +707,9 @@ public class MTCancel: MTMathAtom {
         self.type = .cancel
     }
 
-    override public var finalized: MTMathAtom {
-        let newCancel = super.finalized as! MTCancel
-        newCancel.innerList = newCancel.innerList?.finalized
-        newCancel.cancelType = self.cancelType
-        return newCancel
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 }
 
@@ -752,11 +746,9 @@ public class MTOverlap: MTMathAtom {
         self.type = .overlap
     }
 
-    override public var finalized: MTMathAtom {
-        let newOverlap = super.finalized as! MTOverlap
-        newOverlap.innerList = newOverlap.innerList?.finalized
-        newOverlap.overlapType = self.overlapType
-        return newOverlap
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 }
 
@@ -803,12 +795,10 @@ public class MTExtensibleArrow: MTMathAtom {
         self.type = .extensibleArrow
     }
 
-    override public var finalized: MTMathAtom {
-        let newArrow = super.finalized as! MTExtensibleArrow
-        newArrow.overScript = newArrow.overScript?.finalized
-        newArrow.underScript = newArrow.underScript?.finalized
-        newArrow.direction = self.direction
-        return newArrow
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.overScript?.finalizeInPlace()
+        self.underScript?.finalizeInPlace()
     }
 }
 
@@ -905,10 +895,9 @@ public class MTMathColor: MTMathAtom {
         "\\color{\(self.colorString)}{\(self.innerList!.string)}"
     }
     
-    override public var finalized: MTMathAtom {
-        let newColor = super.finalized as! MTMathColor
-        newColor.innerList = newColor.innerList?.finalized
-        return newColor
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 }
 
@@ -937,10 +926,9 @@ public class MTMathTextColor: MTMathAtom {
         "\\textcolor{\(self.colorString)}{\(self.innerList!.string)}"
     }
 
-    override public var finalized: MTMathAtom {
-        let newColor = super.finalized as! MTMathTextColor
-        newColor.innerList = newColor.innerList?.finalized
-        return newColor
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 }
 
@@ -969,10 +957,9 @@ public class MTMathColorbox: MTMathAtom {
         "\\colorbox{\(self.colorString)}{\(self.innerList!.string)}"
     }
     
-    override public var finalized: MTMathAtom {
-        let newColor = super.finalized as! MTMathColorbox
-        newColor.innerList = newColor.innerList?.finalized
-        return newColor
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
     }
 }
 
@@ -1010,16 +997,8 @@ public class MTMathTable: MTMathAtom {
     /// If the additional spacing is 0, then normal row spacing is used are used.
     public var interRowAdditionalSpacing: CGFloat = 0
     
-    override public var finalized: MTMathAtom {
-        let table = super.finalized as! MTMathTable
-        for var row in table.cells {
-            for i in 0..<row.count {
-                row[i] = row[i].finalized
-            }
-        }
-        return table
-    }
-    
+    // The cells are left as they are when a table is finalized: the typesetter finalizes each cell itself.
+
     init(environment: String?) {
         super.init()
         self.type = .table
@@ -1101,7 +1080,7 @@ public class MTMathTable: MTMathAtom {
 // MARK: - MTMathList
 
 extension MTMathList {
-    public override var description: String { self.atoms.description }
+    public override var description: String { MTStackGuard.run { self.atoms.description } }
     /// converts the MTMathList to a string form. Note: This is not the LaTeX form.
     public var string: String { self.description }
 }
@@ -1119,9 +1098,15 @@ public class MTMathList : NSObject {
     
     init?(_ list:MTMathList?) {
         guard let list = list else { return nil }
-        for atom in list.atoms {
-            self.atoms.append(atom.copy())
-        }
+        self.atoms = MTStackGuard.run { list.atoms.map { $0.copy() } }
+    }
+
+    deinit {
+        // Releasing nested lists recurses as well, on whichever thread drops the last reference.
+        guard !self.atoms.isEmpty, MTStackGuard.isStackLow else { return }
+        var released = self.atoms
+        self.atoms = []
+        MTStackGuard.run { released.removeAll() }
     }
 
     /// A list of MathAtoms
@@ -1131,14 +1116,23 @@ public class MTMathList : NSObject {
     /// by combining like atoms that occur together and converting unary operators to binary operators.
     /// This function does not modify the current MTMathList
     public var finalized: MTMathList {
+        let finalizedList = MTMathList(self)!
+        finalizedList.finalizeInPlace()
+        return finalizedList
+    }
+
+    /// Finalizes this list and everything nested in it. Only for a list that nothing else refers to.
+    func finalizeInPlace() { MTStackGuard.run { self.finalizeAtoms() } }
+
+    private func finalizeAtoms() {
         let finalizedList = MTMathList()
         let zeroRange = NSMakeRange(0, 0)
-        
+
         var prevNode: MTMathAtom? = nil
-        for atom in self.atoms {
-            let newNode = atom.finalized
-            
-            if NSEqualRanges(zeroRange, atom.indexRange) {
+        for newNode in self.atoms {
+            newNode.finalizeInPlace()
+
+            if NSEqualRanges(zeroRange, newNode.indexRange) {
                 let index = prevNode == nil ? 0 : prevNode!.indexRange.location + prevNode!.indexRange.length
                 newNode.indexRange = NSMakeRange(index, 1)
             }
@@ -1165,7 +1159,7 @@ public class MTMathList : NSObject {
         if prevNode != nil && prevNode!.type == .binaryOperator {
             prevNode!.type = .unaryOperator
         }
-        return finalizedList
+        self.atoms = finalizedList.atoms
     }
     
     public init(atoms: [MTMathAtom]) {

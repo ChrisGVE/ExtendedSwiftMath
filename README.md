@@ -477,6 +477,12 @@ This is a list of formula types that the library currently supports:
 * Colors for both text and background
 * **Inline and display math mode delimiters** (see below)
 
+### Deeply Nested Formulas
+
+There is no fixed limit on how deeply a formula may nest. When the calling thread's stack runs low, parsing, typesetting and drawing continue on a new one, so a formula renders the same on the main thread and on a secondary thread with its default 512 KB stack.
+
+Time and memory are the practical limit. On a Mac in a release build, 1000 nested `\frac` render in about 0.1 seconds and 1000 nested `\sqrt` in about 2 seconds. Nested `\color` and matrices grow fastest: 1000 levels take 2 to 3 seconds, and 3000 levels of `\color` take over 20 seconds. If your app renders LaTeX from untrusted sources, limit the length of the input.
+
 ### LaTeX Math Delimiters
 
 `ExtendedSwiftMath` supports all standard LaTeX math delimiters for both inline and display modes. The parser automatically detects and handles these delimiters:

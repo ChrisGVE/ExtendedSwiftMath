@@ -235,15 +235,25 @@ public class MTMathListDisplay : MTDisplay {
         self.range = range
         self.recomputeDimensions()
     }
-  
+
+    deinit {
+        // Releasing nested displays recurses as well, on whichever thread drops the last reference.
+        guard !self.subDisplays.isEmpty, MTStackGuard.isStackLow else { return }
+        var released = self.subDisplays
+        self.subDisplays = []
+        MTStackGuard.run { released.removeAll() }
+    }
+
     override var textColor: MTColor? {
         set {
             super.textColor = newValue
-            for displayAtom in self.subDisplays {
-                if displayAtom.localTextColor == nil {
-                    displayAtom.textColor = newValue
-                } else {
-                    displayAtom.textColor = displayAtom.localTextColor
+            MTStackGuard.run {
+                for displayAtom in self.subDisplays {
+                    if displayAtom.localTextColor == nil {
+                        displayAtom.textColor = newValue
+                    } else {
+                        displayAtom.textColor = displayAtom.localTextColor
+                    }
                 }
             }
         }
@@ -259,8 +269,10 @@ public class MTMathListDisplay : MTDisplay {
         context.textPosition = CGPoint.zero
       
         // draw each atom separately
-        for displayAtom in self.subDisplays {
-            displayAtom.draw(context)
+        MTStackGuard.run {
+            for displayAtom in self.subDisplays {
+                displayAtom.draw(context)
+            }
         }
         
         context.restoreGState()

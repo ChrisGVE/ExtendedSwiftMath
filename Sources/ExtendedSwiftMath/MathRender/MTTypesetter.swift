@@ -411,6 +411,12 @@ class MTTypesetter {
 
     // Internal
     static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat) -> MTMathListDisplay? {
+        return MTStackGuard.run {
+            self.makeLineForMathList(mathList, font:font, style:style, cramped:cramped, spaced:spaced, maxWidth:maxWidth)
+        }
+    }
+
+    private static func makeLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat) -> MTMathListDisplay? {
         assert(font != nil)
         let preprocessedAtoms = self.preprocessMathList(mathList)
         let typesetter = MTTypesetter(withFont:font, style:style, cramped:cramped, spaced:spaced, maxWidth: maxWidth)

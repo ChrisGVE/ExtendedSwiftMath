@@ -388,6 +388,10 @@ public struct MTMathListBuilder {
     }
     
     public mutating func buildInternal(_ oneCharOnly: Bool, stopChar stop: Character?) -> MTMathList? {
+        MTStackGuard.run { self.parseList(oneCharOnly, stopChar: stop) }
+    }
+
+    private mutating func parseList(_ oneCharOnly: Bool, stopChar stop: Character?) -> MTMathList? {
         let list = MTMathList()
         assert(!(oneCharOnly && stop != nil), "Cannot set both oneCharOnly and stopChar.")
         var prevAtom: MTMathAtom? = nil
@@ -573,6 +577,10 @@ public struct MTMathListBuilder {
     
     /// This converts the MTMathList to LaTeX.
     public static func mathListToString(_ ml: MTMathList?) -> String {
+        MTStackGuard.run { self.makeString(from: ml) }
+    }
+
+    private static func makeString(from ml: MTMathList?) -> String {
         var str = ""
         var currentfontStyle = MTFontStyle.defaultStyle
         if let atomList = ml {
