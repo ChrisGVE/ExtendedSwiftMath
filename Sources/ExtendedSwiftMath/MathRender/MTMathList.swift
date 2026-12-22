@@ -59,6 +59,8 @@ public enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
     case extensibleArrow
     /// Content that takes up space but is not drawn, e.g. \phantom, \hphantom, \vphantom.
     case phantom
+    /// A chemical bond, i.e. \bond of the mhchem package.
+    case bond
 
     // Atoms after this point do not support subscripts or superscripts
     
@@ -119,6 +121,7 @@ public enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
             case .overlap:        return "Overlap"
             case .extensibleArrow: return "ExtensibleArrow"
             case .phantom:        return "Phantom"
+            case .bond:           return "Bond"
             case .boundary:       return "Boundary"
             case .space:          return "Space"
             case .style:          return "Style"
@@ -259,6 +262,8 @@ public class MTMathAtom: NSObject {
                 return MTExtensibleArrow(self as? MTExtensibleArrow)
             case .phantom:
                 return MTPhantom(self as? MTPhantom)
+            case .bond:
+                return MTBond(self as? MTBond)
             case .space:
                 return MTMathSpace(self as? MTMathSpace)
             case .color:
@@ -344,6 +349,12 @@ public class MTMathAtom: NSObject {
     func isScriptAllowed() -> Bool { self.type.isScriptAllowed() }
     
     func isNotBinaryOperator() -> Bool { self.type.isNotBinaryOperator() }
+
+    /// The type that determines the space around the atom. Arrows with labels and `\stackrel` are relations.
+    var spacingType: MTMathAtomType {
+        if self.type == .extensibleArrow || (self as? MTOverUnder)?.isStackrel == true { return .relation }
+        return self.type
+    }
     
 }
 
@@ -798,6 +809,58 @@ public class MTPhantom: MTMathAtom {
     }
 }
 
+// MARK: - MTBond
+
+/// A chemical bond between two elements of a formula, `\bond{...}` of the mhchem package.
+/// It is spaced as an ordinary atom, unlike the operators that look the same.
+public class MTBond: MTMathAtom {
+    /// The kinds of bonds. The raw value is the argument of `\bond`.
+    public enum BondType: String, CaseIterable {
+        case single = "-"
+        case double = "="
+        case triple = "#"
+        case dashed = "~"
+        /// A dashed line above a solid one.
+        case dashedSingle = "~-"
+        /// A dashed line above two solid ones.
+        case dashedDouble = "~--"
+        /// A dashed line between two solid ones.
+        case dashedMiddle = "-~-"
+        case threeDots = "..."
+        case fourDots = "...."
+        case right = "->"
+        case left = "<-"
+        case less = "<"
+        case greater = ">"
+
+        /// Finds the kind for an argument of `\bond`, which has several notations for some of them.
+        init?(notation: String) {
+            switch notation {
+            case "1":  self = .single
+            case "2":  self = .double
+            case "3":  self = .triple
+            case "~=": self = .dashedDouble
+            default:   self.init(rawValue: notation)
+            }
+        }
+    }
+
+    /// The kind of bond.
+    public var bondType: BondType = .single
+
+    init(_ bond: MTBond?) {
+        super.init(bond)
+        self.type = .bond
+        self.bondType = bond?.bondType ?? .single
+    }
+
+    init(_ bondType: BondType) {
+        super.init()
+        self.type = .bond
+        self.bondType = bondType
+    }
+}
+
 // MARK: - MTExtensibleArrow
 
 /** A horizontally extensible arrow with optional labels above and below it.
@@ -1207,6 +1270,8 @@ public class MTMathList : NSObject {
 
         var newIndices = indices
         var prevNode: MTMathAtom? = nil
+        // The last atom that has a spacing. A space or a style between two atoms does not change what they are.
+        var prevSpaced: MTMathAtom? = nil
         for (position, newNode) in self.atoms.enumerated() {
             newNode.finalizeInPlace()
             let isDivided = indices.contains(position)
@@ -1214,8 +1279,8 @@ public class MTMathList : NSObject {
                 for i in indices.indices where indices[i] == position {
                     newIndices[i] = finalizedList.atoms.count
                 }
-                if prevNode?.type == .binaryOperator {
-                    prevNode!.type = .unaryOperator
+                if prevSpaced?.type == .binaryOperator {
+                    prevSpaced!.type = .unaryOperator
                 }
             }
 
@@ -1224,14 +1289,14 @@ public class MTMathList : NSObject {
                 newNode.indexRange = NSMakeRange(index, 1)
             }
             
-            switch newNode.type {
+            switch newNode.spacingType {
             case .binaryOperator:
-                if isDivided || isNotBinaryOperator(prevNode)  {
+                if isDivided || prevSpaced?.spacingType.isNotBinaryOperator() ?? true {
                     newNode.type = .unaryOperator
                 }
             case .relation, .punctuation, .close:
-                if prevNode != nil && prevNode!.type == .binaryOperator {
-                    prevNode!.type = .unaryOperator
+                if prevSpaced?.type == .binaryOperator {
+                    prevSpaced!.type = .unaryOperator
                 }
             case .number:
                 if !isDivided && prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil {
@@ -1242,9 +1307,10 @@ public class MTMathList : NSObject {
             }
             finalizedList.add(newNode)
             prevNode = newNode
+            if newNode.type != .space && newNode.type != .style { prevSpaced = newNode }
         }
-        if prevNode != nil && prevNode!.type == .binaryOperator {
-            prevNode!.type = .unaryOperator
+        if prevSpaced?.type == .binaryOperator {
+            prevSpaced!.type = .unaryOperator
         }
         for i in indices.indices where indices[i] >= self.atoms.count {
             newIndices[i] = finalizedList.atoms.count

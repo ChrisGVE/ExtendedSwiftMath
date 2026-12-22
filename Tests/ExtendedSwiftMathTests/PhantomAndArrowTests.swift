@@ -60,6 +60,12 @@ final class PhantomAndArrowTests: XCTestCase {
         }
     }
 
+    func testColorRoundTrip() throws {
+        for command in ["color", "textcolor", "colorbox"] {
+            assertRoundTrip("a\\\(command){#ff0000}{x^{2}}b")
+        }
+    }
+
     // MARK: Groups
 
     func testGroupIsOrdinary() throws {
@@ -77,6 +83,16 @@ final class PhantomAndArrowTests: XCTestCase {
         XCTAssertEqual((parse("\\frac{}{a}")?.atoms[0] as? MTFraction)?.numerator?.atoms.count, 0)
         XCTAssertEqual(parse("x^{+}")?.atoms[0].superScript?.atoms[0].type, .binaryOperator)
         XCTAssertLessThan(display("1{,}5").width, display("1,5").width)
+    }
+
+    /// A binary operator next to a relation is a unary one, also with a space in between.
+    func testOperatorNextToRelation() throws {
+        for latex in ["a+\\,=b", "a=\\,+b", "a+\\xrightarrow{x}b", "a\\xrightarrow{x}+b", "a+\\stackrel{x}{=}b", "a\\stackrel{x}{=}+b", "a+\\,"] {
+            let list = try XCTUnwrap(parse(latex)?.finalized)
+            XCTAssertFalse(list.atoms.contains { $0.type == .binaryOperator }, latex)
+            XCTAssertGreaterThan(display(latex).width, 0, latex)
+        }
+        XCTAssertEqual(parse("a\\,+\\,b")?.finalized.atoms[2].type, .binaryOperator)
     }
 
     // MARK: Arrows

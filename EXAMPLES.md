@@ -222,6 +222,27 @@ These commands follow the LaTeX `physics` package:
 | `\pdv{x}`, `\pdv{f}{x}`, `\pdv[n]{f}{x}`, `\pdv{f}{x}{y}` | Partial derivative; the last form is the mixed second derivative |
 | `\dv*{f}{x}`, `\pdv*{f}{x}` | The same on one line, with a slash |
 
+## Chemical Formulas
+```LaTeX
+\ce{SO4^2- + Ba^2+ -> BaSO4 v}
+\ce{Zn^2+ <=>[+ 2OH-][+ 2H+] Zn(OH)2 v}
+```
+
+`\ce` follows the LaTeX `mhchem` package. Its [manual](https://mhchem.github.io/MathJax-mhchem/) describes the whole notation:
+
+| Notation | Meaning |
+| --- | --- |
+| `H2O`, `CrO4^2-`, `[AgCl2]-` | Numbers of atoms and charges |
+| `2 H2O`, `1/2 H2O`, `x Na` | Amounts |
+| `^{227}_{90}Th+` | Isotopes |
+| `->`, `<-`, `<->`, `<=>`, `<=>>`, `<<=>`, `<-->` | Reaction arrows. `->[above][below]` adds labels, which are formulas as well |
+| `C6H5-CHO`, `A=B`, `A#B`, `\bond{~-}`, `\bond{...}` | Bonds |
+| `H2(aq)`, `BaSO4 v`, `NH3 ^` | State of aggregation, precipitate and gas |
+| `KCr(SO4)2*12H2O` | Addition compounds |
+| `{text}`, `$x$` | Upright text and math inside a formula |
+
+A formula breaks across lines like any other expression when `preferredMaxLayoutWidth` is set.
+
 ## Custom Operators
 ```LaTeX
 \operatorname{argmax}_{x \in \mathbb{R}} f(x) = \operatorname*{lim}_{n \to \infty} a_n

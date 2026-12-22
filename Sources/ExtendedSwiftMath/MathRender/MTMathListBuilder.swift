@@ -511,6 +511,16 @@ public struct MTMathListBuilder {
                     }
                     continue
                 }
+                if command == "ce" {
+                    // A formula is a list and not a single atom, so that it can wrap and its last atom takes scripts.
+                    guard let formula = self.chemicalFormula() else { return nil }
+                    prevAtom = formula.atoms.last
+                    list.append(formula)
+                    if oneCharOnly {
+                        return list
+                    }
+                    continue
+                }
                 atom = self.atomForCommand(command)
                 if atom == nil {
                     // this was an unknown command,
@@ -592,7 +602,8 @@ public struct MTMathListBuilder {
 
     /// Whether the atom is an ordinary one that would be read as another type without braces around it.
     private static func needsBraces(_ atom: MTMathAtom) -> Bool {
-        guard atom.type == .ordinary, atom.nucleus.count == 1, let character = atom.nucleus.first else { return false }
+        guard atom.type == .ordinary, atom.nucleus.count == 1, let character = atom.nucleus.first,
+              character != "-" else { return false } // a hyphen is written as text
         if character == "\u{2212}" || character == "\u{2236}" { return true }
         let written: MTMathAtom?
         if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
@@ -807,6 +818,16 @@ public struct MTMathListBuilder {
                         case .vertical:   command = "vphantom"
                         }
                         str += "\\\(command){\(mathListToString(phantom.innerList))}"
+                    }
+                } else if let color = atom as? MTMathColor {
+                    str += "\\color{\(color.colorString)}{\(mathListToString(color.innerList))}"
+                } else if let color = atom as? MTMathTextColor {
+                    str += "\\textcolor{\(color.colorString)}{\(mathListToString(color.innerList))}"
+                } else if let color = atom as? MTMathColorbox {
+                    str += "\\colorbox{\(color.colorString)}{\(mathListToString(color.innerList))}"
+                } else if atom.type == .bond {
+                    if let bond = atom as? MTBond {
+                        str += "\\ce{\\bond{\(bond.bondType.rawValue)}}"
                     }
                 } else if atom.type == .extensibleArrow {
                     if let arrow = atom as? MTExtensibleArrow {

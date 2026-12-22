@@ -474,6 +474,7 @@ This is a list of formula types that the library currently supports:
 * Style commands (`\displaystyle`, `\textstyle`)
 * Custom operators (`\operatorname`, `\operatorname*`)
 * Dirac notation (`\bra`, `\ket`, `\braket`)
+* Chemical formulas and reactions with `\ce` of the `mhchem` package (see [EXAMPLES.md](EXAMPLES.md#chemical-formulas))
 * Commands of the `physics` package: `\abs`, `\norm`, `\vb`, `\va`, `\vu`, `\dv`, `\pdv` (see [EXAMPLES.md](EXAMPLES.md#physics-package))
 * Triangle and circle binary operators (`\triangleleft`, `\triangleright`, `\bigtriangleup`, `\bigtriangledown`, `\bigcirc`)
 * Most commonly used math symbols

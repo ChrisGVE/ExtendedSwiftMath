@@ -555,6 +555,105 @@ class MTGlyphDisplay : MTDisplayDS {
     }
 }
 
+// MARK: - MTBondDisplay
+
+/// A chemical bond, drawn as lines around the math axis.
+class MTBondDisplay: MTDisplay {
+
+    private let bondType: MTBond.BondType
+    /// The width of the font's em, which the dimensions are relative to.
+    private let em: CGFloat
+    private let axisHeight: CGFloat
+    private let lineThickness: CGFloat
+    private var margin: CGFloat { 0.08 * em }
+
+    init(_ bond: MTBond, em: CGFloat, axisHeight: CGFloat, lineThickness: CGFloat) {
+        self.bondType = bond.bondType
+        self.em = em
+        self.axisHeight = axisHeight
+        self.lineThickness = lineThickness
+        super.init()
+        self.range = bond.indexRange
+        self.width = (bondType == .fourDots ? 0.98 : 0.78) * em
+        self.ascent = axisHeight + halfHeight
+        self.descent = halfHeight - axisHeight
+    }
+
+    /// The lines of the bond, with their distance from the axis in em.
+    private var lines: [(offset: CGFloat, isDashed: Bool)] {
+        switch bondType {
+        case .single, .right, .left: return [(0, false)]
+        case .double:       return [(0.1, false), (-0.1, false)]
+        case .triple:       return [(0.17, false), (0, false), (-0.17, false)]
+        case .dashed:       return [(0, true)]
+        case .dashedSingle: return [(0.1, true), (-0.1, false)]
+        case .dashedDouble: return [(0.17, true), (0, false), (-0.17, false)]
+        case .dashedMiddle: return [(0.17, false), (0, true), (-0.17, false)]
+        case .threeDots, .fourDots, .less, .greater: return []
+        }
+    }
+
+    private var halfHeight: CGFloat {
+        switch bondType {
+        case .threeDots, .fourDots: return dotRadius
+        case .right, .left:         return 0.12 * em + lineThickness / 2
+        case .less, .greater:       return 0.24 * em + lineThickness / 2
+        default:                    return (lines.map { $0.offset }.max() ?? 0) * em + lineThickness / 2
+        }
+    }
+
+    private var dotRadius: CGFloat { 0.055 * em }
+
+    override func draw(_ context: CGContext) {
+        super.draw(context)
+        context.saveGState()
+        self.textColor?.setStroke()
+        self.textColor?.setFill()
+
+        let minX = self.position.x + margin
+        let maxX = self.position.x + self.width - margin
+        let axis = self.position.y + axisHeight
+        let path = MTBezierPath()
+        path.lineWidth = self.lineThickness
+
+        for line in lines {
+            let y = axis + line.offset * em
+            let count = line.isDashed ? 3 : 1
+            // the gaps are as long as the dashes
+            let length = (maxX - minX) / CGFloat(2 * count - 1)
+            for i in 0 ..< count {
+                let x = minX + CGFloat(2 * i) * length
+                path.move(to: CGPointMake(x, y))
+                path.addLine(to: CGPointMake(x + length, y))
+            }
+        }
+
+        /// Two lines that meet at the tip and extend by `dx` and `dy` from it.
+        func addHead(tip: CGFloat, dx: CGFloat, dy: CGFloat) {
+            path.move(to: CGPointMake(tip + dx, axis + dy))
+            path.addLine(to: CGPointMake(tip, axis))
+            path.addLine(to: CGPointMake(tip + dx, axis - dy))
+        }
+        switch bondType {
+        case .right:   addHead(tip: maxX, dx: -0.16 * em, dy: 0.12 * em)
+        case .left:    addHead(tip: minX, dx: 0.16 * em, dy: 0.12 * em)
+        case .less:    addHead(tip: minX, dx: maxX - minX, dy: 0.24 * em)
+        case .greater: addHead(tip: maxX, dx: minX - maxX, dy: 0.24 * em)
+        case .threeDots, .fourDots:
+            let count = bondType == .threeDots ? 3 : 4
+            let step = (maxX - minX) / CGFloat(count)
+            for i in 0 ..< count {
+                let x = minX + (CGFloat(i) + 0.5) * step
+                MTBezierPath(ovalIn: CGRectMake(x - dotRadius, axis - dotRadius, 2 * dotRadius, 2 * dotRadius)).fill()
+            }
+        default: break
+        }
+        path.stroke()
+
+        context.restoreGState()
+    }
+}
+
 // MARK: - MTArrowPairDisplay
 
 /// Two arrows on top of each other, each centered horizontally.

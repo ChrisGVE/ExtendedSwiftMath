@@ -75,7 +75,7 @@ func getInterElementSpaceArrayIndexForType(_ type:MTMathAtomType, row:Bool) -> I
             return 0
         // Over/under annotations, cancelled content and zero-width overlap boxes are
         // treated as ordinary. \stackrel passes a relation type at layout time.
-        case .overUnder, .cancel, .overlap, .phantom:
+        case .overUnder, .cancel, .overlap, .phantom, .bond:
             return 0
         // Extensible arrows are relations (like ->) for spacing purposes.
         case .extensibleArrow:
@@ -1398,6 +1398,22 @@ class MTTypesetter {
                         self.makeScripts(atom, display: phantomDisplay, index: UInt(phantomAtom.indexRange.location), delta: 0)
                     }
 
+                case .bond:
+                    if currentLine.length > 0 {
+                        self.addDisplayLine()
+                    }
+                    self.addInterElementSpace(prevNode, currentType: .ordinary)
+                    atom.type = .ordinary
+                    let bondDisplay = MTBondDisplay(atom as! MTBond, em: styleFont.mathTable!.muUnit * 18,
+                                                    axisHeight: styleFont.mathTable!.axisHeight,
+                                                    lineThickness: styleFont.mathTable!.fractionRuleThickness)
+                    bondDisplay.position = currentPosition
+                    displayAtoms.append(bondDisplay)
+                    currentPosition.x += bondDisplay.width
+                    if atom.subScript != nil || atom.superScript != nil {
+                        self.makeScripts(atom, display: bondDisplay, index: UInt(atom.indexRange.location), delta: 0)
+                    }
+
                 case .extensibleArrow:
                     if currentLine.length > 0 {
                         self.addDisplayLine()
@@ -2044,6 +2060,14 @@ class MTTypesetter {
         let numeratorDisplay = MTTypesetter.createLineForMathList(frac!.numerator, font:font, style:numeratorStyle, cramped:false)
         let denominatorDisplay = MTTypesetter.createLineForMathList(frac!.denominator, font:font, style:denominatorStyle, cramped:true)
         
+        // The distance between the parts depends on the style of the fraction. If that is an explicit one, the
+        // surrounding style does not matter, else parts in script style are too far apart in a display.
+        let outerStyle = self.style
+        if let forced = frac!.forcedStyle, outerStyle == .display || outerStyle == .text {
+            self.style = forced == .display ? .display : .text
+        }
+        defer { self.style = outerStyle }
+
         // determine the location of the numerator
         var numeratorShiftUp = self.numeratorShiftUp(frac!.hasRule)
         var denominatorShiftDown = self.denominatorShiftDown(frac!.hasRule)
