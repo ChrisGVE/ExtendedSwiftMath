@@ -150,4 +150,27 @@ final class ArrowStretchingTest: XCTestCase {
         XCTAssertGreaterThan(arrowRatio, 0.9, "Arrow accents should stretch to match content")
     }
 
+    /// An accent must be drawn with a glyph of the font, and above its content.
+    func testAccentsClearContentInEveryFont() throws {
+        for mathFont in MathFont.allCases {
+            let font = mathFont.mtfont(size: 20)
+            for command in ["vec", "overrightarrow", "overleftarrow", "overleftrightarrow", "widehat", "widetilde"] {
+                for content in ["x", "E", "h", "AB"] {
+                    let latex = "\\\(command){\(content)}"
+                    let list = MTMathListBuilder.build(fromString: latex)
+                    let line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .display))
+                    let display = try XCTUnwrap(line.subDisplays.first as? MTAccentDisplay)
+                    let accent = try XCTUnwrap(display.accent)
+                    var glyph = try XCTUnwrap(accent.glyph)
+                    XCTAssertNotEqual(glyph, 0, "\(latex) in \(mathFont)")
+                    let bounds = CTFontGetBoundingRectsForGlyphs(font.ctFont, .horizontal, &glyph, nil, 1)
+                    XCTAssertGreaterThan(accent.position.y + bounds.minY, display.accentee!.ascent - 1, "\(latex) in \(mathFont)")
+                    if command == "vec" {
+                        let center = accent.position.x + bounds.midX
+                        XCTAssertEqual(center, display.accentee!.width / 2, accuracy: 4, "\(latex) in \(mathFont)")
+                    }
+                }
+            }
+        }
+    }
 }

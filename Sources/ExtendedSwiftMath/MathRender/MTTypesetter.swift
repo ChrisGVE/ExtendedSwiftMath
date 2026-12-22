@@ -2849,6 +2849,25 @@ class MTTypesetter {
         }
     }
 
+    /// The character which looks like the accent but is not a combining one.
+    func spacingCharacter(forAccent accent: MTAccent) -> String {
+        switch accent.nucleus {
+        case "\u{20D6}": return "\u{2190}"  // leftwards arrow
+        case "\u{20D7}": return "\u{2192}"  // rightwards arrow
+        case "\u{20E1}": return "\u{2194}"  // left right arrow
+        case "\u{0302}": return "\u{02C6}"  // circumflex
+        case "\u{0303}": return "\u{02DC}"  // small tilde
+        case "\u{030C}": return "\u{02C7}"  // caron
+        default:         return accent.nucleus
+        }
+    }
+
+    /// Finds a glyph by name, or by character in the fonts that name their glyphs differently.
+    func findGlyph(named name: String, orCharacter character: String) -> CGGlyph {
+        let glyph = styleFont.get(glyphWithName: name)
+        return glyph != 0 ? glyph : self.findGlyphForCharacterAtIndex(character.startIndex, inString: character)
+    }
+
     func makeAccent(_ accent:MTAccent?) -> MTDisplay? {
         var accentee = MTTypesetter.createLineForMathList(accent!.innerList, font:font, style:style, cramped:true)
         if accent!.nucleus.isEmpty {
@@ -2860,15 +2879,22 @@ class MTTypesetter {
         let isArrowAccent = getArrowAccentGlyphName(accent!) != nil
         let isWideAccent = getWideAccentGlyphName(accent!) != nil
 
+        var usesCombiningWideAccent = false
+
         // Check for special accent types that need non-combining glyphs
         if let wideGlyphName = getWideAccentGlyphName(accent!) {
             // For wide accents, use non-combining glyphs (e.g., "circumflex", "tilde")
             // These have horizontal variants that can stretch
-            accentGlyph = styleFont.get(glyphWithName: wideGlyphName)
+            accentGlyph = self.findGlyph(named: wideGlyphName, orCharacter: spacingCharacter(forAccent: accent!))
+            if accentGlyph == 0 {
+                // Some fonts only have the combining accent.
+                accentGlyph = self.findGlyphForCharacterAtIndex(accent!.nucleus.startIndex, inString: accent!.nucleus)
+                usesCombiningWideAccent = true
+            }
         } else if let arrowGlyphName = getArrowAccentGlyphName(accent!) {
             // For arrow accents, use non-combining arrow glyphs (e.g., "arrowright")
             // These have larger horizontal variants than the combining versions
-            accentGlyph = styleFont.get(glyphWithName: arrowGlyphName)
+            accentGlyph = self.findGlyph(named: arrowGlyphName, orCharacter: accent!.isStretchy ? spacingCharacter(forAccent: accent!) : accent!.nucleus)
         } else {
             // For regular accents, use Unicode character lookup
             let end = accent!.nucleus.index(before: accent!.nucleus.endIndex)
@@ -2885,7 +2911,8 @@ class MTTypesetter {
         let requestedWidth: CGFloat
         if isWideAccent {
             // For wide accents, request width based on content length to select appropriate variant
-            let multiplier = getWideAccentVariantMultiplier(accent!)
+            // The variants of a combining accent are drawn at their full width already.
+            let multiplier = usesCombiningWideAccent ? 1 : getWideAccentVariantMultiplier(accent!)
             requestedWidth = accenteeWidth * multiplier
         } else if isArrowAccent {
             if accent!.isStretchy {
@@ -2899,23 +2926,31 @@ class MTTypesetter {
 
         accentGlyph = self.findVariantGlyph(accentGlyph, withMaxWidth:requestedWidth, maxWidth:&glyphAscent, glyphDescent:&glyphDescent, glyphWidth:&glyphWidth, glyphMinY:&glyphMinY)
 
+        // A combining accent has no width and is drawn to the left of its origin.
+        var wideAccentOffset = CGFloat(0)
+        if isWideAccent && glyphWidth == 0 {
+            var glyph = accentGlyph
+            let bounds = CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyph, nil, 1)
+            glyphWidth = bounds.width
+            wideAccentOffset = -bounds.minX
+        }
+
         // For non-stretchy arrow accents (\vec): if we got a zero-width glyph (base combining char),
         // manually select the first variant which is the proper accent size
         if isArrowAccent && !accent!.isStretchy && glyphWidth == 0 {
             let variants = styleFont.mathTable!.getHorizontalVariantsForGlyph(accentGlyph)
-            if variants.count > 1, let variantNum = variants[1] {
-                // Use the first variant (.h1) which has proper width
-                accentGlyph = CGGlyph(variantNum.uint16Value)
-                var glyph = accentGlyph
-                var advances = CGSize.zero
-                CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, &glyph, &advances, 1)
-                glyphWidth = advances.width
-                // Recalculate ascent and descent for the variant glyph
-                var boundingRects = CGRect.zero
-                CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyph, &boundingRects, 1)
-                glyphMinY = boundingRects.minY
-                glyphAscent = boundingRects.maxY
-                glyphDescent = -boundingRects.minY
+            // The first variant (.h1) has a proper width, but in some fonts it is meant for wide content.
+            var glyphs = variants.prefix(2).compactMap { $0.map { CGGlyph($0.uint16Value) } }
+            var boundingRects = [CGRect](repeating: .zero, count: glyphs.count)
+            var advances = [CGSize](repeating: .zero, count: glyphs.count)
+            CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyphs, &boundingRects, glyphs.count)
+            CTFontGetAdvancesForGlyphs(styleFont.ctFont, .horizontal, &glyphs, &advances, glyphs.count)
+            if let index = glyphs.indices.last(where: { $0 == 0 || boundingRects[$0].width <= 0.6 * styleFont.fontSize }) {
+                accentGlyph = glyphs[index]
+                glyphWidth = advances[index].width > 0 ? advances[index].width : boundingRects[index].width
+                glyphMinY = boundingRects[index].minY
+                glyphAscent = boundingRects[index].maxY
+                glyphDescent = -boundingRects[index].minY
             }
         }
 
@@ -2946,7 +2981,7 @@ class MTTypesetter {
                 accentGlyphDisplay.ascent = glyphAscent
                 accentGlyphDisplay.descent = glyphDescent
                 accentGlyphDisplay.width = targetWidth  // Set width to include padding
-                accentGlyphDisplay.position = CGPointMake(0, height)  // Align to left edge
+                accentGlyphDisplay.position = CGPointMake(wideAccentOffset * scaleX, height)  // Align to left edge
 
                 if self.isSingleCharAccentee(accent) && (accent!.subScript != nil || accent!.superScript != nil) {
                     // Attach the super/subscripts to the accentee instead of the accent.
@@ -2967,7 +3002,7 @@ class MTTypesetter {
                 return display
             } else {
                 // Wide accent glyph is wide enough: center it over the content
-                skew = (accenteeWidth - glyphWidth) / 2
+                skew = (accenteeWidth - glyphWidth) / 2 + wideAccentOffset
             }
         } else if isArrowAccent {
             // Arrow accents spacing depends on whether they're stretchy or not
@@ -2981,10 +3016,9 @@ class MTTypesetter {
             } else {
                 // Non-stretchy arrows (\vec): use tight spacing like regular accents
                 // This gives a more compact appearance suitable for single-character vectors
+                // The combining arrow is drawn at the height for a base of accentBaseHeight.
                 delta = min(accentee!.ascent, styleFont.mathTable!.accentBaseHeight)
-                // Compensate for internal glyph whitespace (minY > 0)
-                let minYCompensation = max(0, glyphMinY)
-                height = accentee!.ascent - delta - minYCompensation
+                height = accentee!.ascent - delta
             }
 
             // For stretchy arrow accents (\overrightarrow): if the largest glyph variant is still smaller than content width,
@@ -3024,7 +3058,15 @@ class MTTypesetter {
                 return display
             } else {
                 // Arrow glyph is wide enough or is non-stretchy (\vec): center it over the content
-                skew = (accenteeWidth - glyphWidth) / 2
+                if accent!.isStretchy {
+                    skew = (accenteeWidth - glyphWidth) / 2
+                } else {
+                    // Fonts draw the combining arrow on either side of its origin, so center what is drawn.
+                    var glyph = accentGlyph
+                    let bounds = CTFontGetBoundingRectsForGlyphs(styleFont.ctFont, .horizontal, &glyph, nil, 1)
+                    skew = self.getSkew(accent, accenteeWidth:accenteeWidth, accentGlyph:accentGlyph)
+                        + styleFont.mathTable!.getTopAccentAdjustment(accentGlyph) - bounds.midX
+                }
             }
         } else {
             // For regular accents: use traditional tight positioning
