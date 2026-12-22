@@ -57,6 +57,8 @@ public enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
     /// A horizontally extensible arrow with optional over/under labels,
     /// e.g. \xrightarrow, \xleftarrow.
     case extensibleArrow
+    /// Content that takes up space but is not drawn, e.g. \phantom, \hphantom, \vphantom.
+    case phantom
 
     // Atoms after this point do not support subscripts or superscripts
     
@@ -116,6 +118,7 @@ public enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
             case .cancel:         return "Cancel"
             case .overlap:        return "Overlap"
             case .extensibleArrow: return "ExtensibleArrow"
+            case .phantom:        return "Phantom"
             case .boundary:       return "Boundary"
             case .space:          return "Space"
             case .style:          return "Style"
@@ -254,6 +257,8 @@ public class MTMathAtom: NSObject {
                 return MTOverlap(self as? MTOverlap)
             case .extensibleArrow:
                 return MTExtensibleArrow(self as? MTExtensibleArrow)
+            case .phantom:
+                return MTPhantom(self as? MTPhantom)
             case .space:
                 return MTMathSpace(self as? MTMathSpace)
             case .color:
@@ -755,6 +760,44 @@ public class MTOverlap: MTMathAtom {
     }
 }
 
+// MARK: - MTPhantom
+
+/** An atom that takes up the space of its content without drawing it. This backs the
+ `\phantom`, `\hphantom` (width only) and `\vphantom` (height and depth only) commands. */
+public class MTPhantom: MTMathAtom {
+    /// Which dimensions of the content are kept.
+    public enum PhantomType: Int {
+        /// Width, height and depth (\phantom).
+        case full
+        /// Width only (\hphantom).
+        case horizontal
+        /// Height and depth only (\vphantom).
+        case vertical
+    }
+
+    /// The content that is measured.
+    public var innerList: MTMathList?
+    /// The dimensions that are kept.
+    public var phantomType: PhantomType = .full
+
+    init(_ phantom: MTPhantom?) {
+        super.init(phantom)
+        self.type = .phantom
+        self.innerList = MTMathList(phantom?.innerList)
+        self.phantomType = phantom?.phantomType ?? .full
+    }
+
+    override init() {
+        super.init()
+        self.type = .phantom
+    }
+
+    override func finalizeInPlace() {
+        super.finalizeInPlace()
+        self.innerList?.finalizeInPlace()
+    }
+}
+
 // MARK: - MTExtensibleArrow
 
 /** A horizontally extensible arrow with optional labels above and below it.
@@ -767,6 +810,14 @@ public class MTExtensibleArrow: MTMathAtom {
         case right
         case left
         case leftRight
+        /// An arrow to the right above an arrow to the left (\xrightleftarrows).
+        case rightLeftArrows
+        /// The arrow of a chemical equilibrium (\xrightleftharpoons).
+        case equilibrium
+        /// An equilibrium on the right side: the lower harpoon is shorter (\xrightequilibrium).
+        case rightEquilibrium
+        /// An equilibrium on the left side: the upper harpoon is shorter (\xleftequilibrium).
+        case leftEquilibrium
     }
 
     /// The label placed above the arrow (nil if none).
@@ -775,6 +826,9 @@ public class MTExtensibleArrow: MTMathAtom {
     public var underScript: MTMathList?
     /// The arrow direction.
     public var direction: ArrowDirection = .right
+    /// The arrow is at least this long, in mu units, however short its labels are.
+    /// It is not part of the LaTeX that is written for the arrow.
+    public var minimumLength: CGFloat = 0
 
     /// The Unicode arrow character for this direction.
     public var arrowCharacter: String {
@@ -782,6 +836,19 @@ public class MTExtensibleArrow: MTMathAtom {
         case .right:     return "\u{2192}" // →
         case .left:      return "\u{2190}" // ←
         case .leftRight: return "\u{2194}" // ↔
+        case .rightLeftArrows: return "\u{21C4}" // ⇄
+        case .equilibrium, .rightEquilibrium, .leftEquilibrium: return "\u{21CC}" // ⇌
+        }
+    }
+
+    /// The upper and lower arrow of the directions that consist of two, with their relative lengths.
+    var arrowPair: (upper: String, upperLength: CGFloat, lower: String, lowerLength: CGFloat)? {
+        switch direction {
+        case .right, .left, .leftRight: return nil
+        case .rightLeftArrows:  return ("\u{2192}", 1, "\u{2190}", 1)
+        case .equilibrium:      return ("\u{21C0}", 1, "\u{21BD}", 1)
+        case .rightEquilibrium: return ("\u{21C0}", 1, "\u{21BD}", 0.5)
+        case .leftEquilibrium:  return ("\u{21C0}", 0.5, "\u{21BD}", 1)
         }
     }
 
@@ -791,6 +858,7 @@ public class MTExtensibleArrow: MTMathAtom {
         self.overScript = MTMathList(arrow?.overScript)
         self.underScript = MTMathList(arrow?.underScript)
         self.direction = arrow?.direction ?? .right
+        self.minimumLength = arrow?.minimumLength ?? 0
     }
 
     override init() {

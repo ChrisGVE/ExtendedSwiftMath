@@ -771,6 +771,16 @@ public struct MTMathListBuilder {
                         }
                         str += "\\\(command){\(mathListToString(overlap.innerList))}"
                     }
+                } else if atom.type == .phantom {
+                    if let phantom = atom as? MTPhantom {
+                        let command: String
+                        switch phantom.phantomType {
+                        case .full:       command = "phantom"
+                        case .horizontal: command = "hphantom"
+                        case .vertical:   command = "vphantom"
+                        }
+                        str += "\\\(command){\(mathListToString(phantom.innerList))}"
+                    }
                 } else if atom.type == .extensibleArrow {
                     if let arrow = atom as? MTExtensibleArrow {
                         let command: String
@@ -778,6 +788,10 @@ public struct MTMathListBuilder {
                         case .right:     command = "xrightarrow"
                         case .left:      command = "xleftarrow"
                         case .leftRight: command = "xleftrightarrow"
+                        case .rightLeftArrows:  command = "xrightleftarrows"
+                        case .equilibrium:      command = "xrightleftharpoons"
+                        case .rightEquilibrium: command = "xrightequilibrium"
+                        case .leftEquilibrium:  command = "xleftequilibrium"
                         }
                         str += "\\\(command)"
                         if let under = arrow.underScript {
@@ -1009,14 +1023,25 @@ public struct MTMathListBuilder {
             let under = MTUnderLine()
             under.innerList = self.buildInternal(true)
             return under
-        } else if command == "xrightarrow" || command == "xleftarrow" || command == "xleftrightarrow" {
+        } else if command == "phantom" || command == "hphantom" || command == "vphantom" {
+            let phantom = MTPhantom()
+            switch command {
+            case "hphantom": phantom.phantomType = .horizontal
+            case "vphantom": phantom.phantomType = .vertical
+            default:         phantom.phantomType = .full
+            }
+            phantom.innerList = self.buildInternal(true)
+            return phantom
+        } else if command == "mkern" || command == "mskip" {
+            guard let space = self.readMathUnits() else {
+                self.setError(.invalidCommand, message: "Expected a length in mu after \\\(command)")
+                return nil
+            }
+            return MTMathSpace(space: space)
+        } else if let direction = Self.extensibleArrows[command] {
             // \xrightarrow[under]{over} etc. The [under] argument is optional.
             let arrow = MTExtensibleArrow()
-            switch command {
-            case "xleftarrow":      arrow.direction = .left
-            case "xleftrightarrow": arrow.direction = .leftRight
-            default:                arrow.direction = .right
-            }
+            arrow.direction = direction
             self.skipSpaces()
             if self.hasCharacters && self.string[self.currentCharIndex] == "[" {
                 _ = self.getNextCharacter() // consume '['
@@ -1344,6 +1369,28 @@ public struct MTMathListBuilder {
         }
         self.setError(.mismatchBraces, message: "Missing }")
         return nil
+    }
+
+    /// The commands for extensible arrows.
+    static let extensibleArrows: [String: MTExtensibleArrow.ArrowDirection] = [
+        "xrightarrow": .right,
+        "xleftarrow": .left,
+        "xleftrightarrow": .leftRight,
+        "xrightleftarrows": .rightLeftArrows,
+        "xrightleftharpoons": .equilibrium,
+        "xrightequilibrium": .rightEquilibrium,
+        "xleftequilibrium": .leftEquilibrium,
+    ]
+
+    /// Reads a length in math units, such as "3mu" or "-1.5mu". Returns nil if there is none.
+    mutating func readMathUnits() -> CGFloat? {
+        self.skipSpaces()
+        var number = ""
+        while self.hasCharacters, "+-.0123456789".contains(self.string[self.currentCharIndex]) {
+            number.append(self.getNextCharacter())
+        }
+        guard let value = Double(number), self.expectCharacter("m"), self.expectCharacter("u") else { return nil }
+        return CGFloat(value)
     }
 
     /// Parses a TeX length such as "2pt", "0pt", "1.5pt" or a bare number into points.

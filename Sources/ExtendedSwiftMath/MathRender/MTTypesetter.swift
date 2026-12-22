@@ -75,7 +75,7 @@ func getInterElementSpaceArrayIndexForType(_ type:MTMathAtomType, row:Bool) -> I
             return 0
         // Over/under annotations, cancelled content and zero-width overlap boxes are
         // treated as ordinary. \stackrel passes a relation type at layout time.
-        case .overUnder, .cancel, .overlap:
+        case .overUnder, .cancel, .overlap, .phantom:
             return 0
         // Extensible arrows are relations (like ->) for spacing purposes.
         case .extensibleArrow:
@@ -1383,6 +1383,21 @@ class MTTypesetter {
                         self.makeScripts(atom, display: overlapDisplay, index: UInt(overlapAtom.indexRange.location), delta: 0)
                     }
 
+                case .phantom:
+                    if currentLine.length > 0 {
+                        self.addDisplayLine()
+                    }
+                    self.addInterElementSpace(prevNode, currentType: .ordinary)
+                    atom.type = .ordinary
+                    let phantomAtom = atom as! MTPhantom
+                    let phantomDisplay = self.makePhantom(phantomAtom)
+                    phantomDisplay.position = currentPosition
+                    displayAtoms.append(phantomDisplay)
+                    currentPosition.x += phantomDisplay.width
+                    if atom.subScript != nil || atom.superScript != nil {
+                        self.makeScripts(atom, display: phantomDisplay, index: UInt(phantomAtom.indexRange.location), delta: 0)
+                    }
+
                 case .extensibleArrow:
                     if currentLine.length > 0 {
                         self.addDisplayLine()
@@ -2620,7 +2635,44 @@ class MTTypesetter {
         return overlapDisplay
     }
 
+    // MARK: - Phantoms
+
+    func makePhantom(_ phantom: MTPhantom) -> MTDisplay {
+        let innerDisplay = MTTypesetter.createLineForMathList(phantom.innerList, font: font, style: style, cramped: cramped)!
+        // A plain display has dimensions but draws nothing.
+        let display = MTDisplay()
+        display.range = phantom.indexRange
+        if phantom.phantomType != .vertical {
+            display.width = innerDisplay.width
+        }
+        if phantom.phantomType != .horizontal {
+            display.ascent = innerDisplay.ascent
+            display.descent = innerDisplay.descent
+        }
+        return display
+    }
+
     // MARK: - Extensible arrows
+
+    /// An arrow glyph that spans the given width: the widest variant that fits, stretched
+    /// horizontally if it is still too narrow (same approach as wide accents). It is as wide as
+    /// its narrowest variant if that is wider.
+    private func makeArrowGlyph(_ arrowChar: String, width requiredWidth: CGFloat, range: NSRange) -> MTGlyphDisplay {
+        let baseGlyph = self.findGlyphForCharacterAtIndex(arrowChar.startIndex, inString: arrowChar)
+        var glyphAscent = CGFloat(0), glyphDescent = CGFloat(0), glyphWidth = CGFloat(0), glyphMinY = CGFloat(0)
+        let variantGlyph = self.findVariantGlyph(baseGlyph, withMaxWidth: requiredWidth, maxWidth: &glyphAscent, glyphDescent: &glyphDescent, glyphWidth: &glyphWidth, glyphMinY: &glyphMinY)
+
+        let display = MTGlyphDisplay(withGlpyh: variantGlyph, range: range, font: styleFont)
+        display.ascent = glyphAscent
+        display.descent = glyphDescent
+        if glyphWidth > 0 && glyphWidth < requiredWidth {
+            display.scaleX = requiredWidth / glyphWidth
+            display.width = requiredWidth
+        } else {
+            display.width = glyphWidth
+        }
+        return display
+    }
 
     func makeExtensibleArrow(_ arrow: MTExtensibleArrow) -> MTDisplay {
         // Labels are rendered in script style, one level smaller than the arrow.
@@ -2634,30 +2686,30 @@ class MTTypesetter {
         }
 
         // Size the arrow to fit the wider label plus some padding on each side.
-        let arrowChar = arrow.arrowCharacter
-        let baseGlyph = self.findGlyphForCharacterAtIndex(arrowChar.startIndex, inString: arrowChar)
         let scriptWidth = max(upperDisplay?.width ?? 0, lowerDisplay?.width ?? 0)
         let padding = styleFont.mathTable!.muUnit * 6
-        let requiredWidth = scriptWidth + 2 * padding
+        let requiredWidth = max(scriptWidth + 2 * padding, styleFont.mathTable!.muUnit * arrow.minimumLength)
+        let axisHeight = styleFont.mathTable!.axisHeight
 
-        var glyphAscent = CGFloat(0), glyphDescent = CGFloat(0), glyphWidth = CGFloat(0), glyphMinY = CGFloat(0)
-        let variantGlyph = self.findVariantGlyph(baseGlyph, withMaxWidth: requiredWidth, maxWidth: &glyphAscent, glyphDescent: &glyphDescent, glyphWidth: &glyphWidth, glyphMinY: &glyphMinY)
-
-        let arrowGlyphDisplay = MTGlyphDisplay(withGlpyh: variantGlyph, range: arrow.indexRange, font: styleFont)
-        arrowGlyphDisplay.ascent = glyphAscent
-        arrowGlyphDisplay.descent = glyphDescent
-        // If the widest available glyph variant is still narrower than the labels,
-        // stretch it horizontally to span them (same approach as wide accents).
-        if glyphWidth > 0 && glyphWidth < requiredWidth {
-            arrowGlyphDisplay.scaleX = requiredWidth / glyphWidth
-            arrowGlyphDisplay.width = requiredWidth
+        let arrowDisplay: MTDisplay
+        if let pair = arrow.arrowPair {
+            // Two arrows on top of each other are at least as long as a long arrow.
+            let width = max(requiredWidth, styleFont.mathTable!.muUnit * 28)
+            let upper = self.makeArrowGlyph(pair.upper, width: width * pair.upperLength, range: arrow.indexRange)
+            let lower = self.makeArrowGlyph(pair.lower, width: width * pair.lowerLength, range: arrow.indexRange)
+            // They are the same distance away from the math axis.
+            let gap = styleFont.mathTable!.muUnit * 1.5
+            upper.shiftDown = -(axisHeight + gap / 2 + upper.descent)
+            lower.shiftDown = lower.ascent + gap / 2 - axisHeight
+            arrowDisplay = MTArrowPairDisplay(upper: upper, lower: lower, range: arrow.indexRange)
         } else {
-            arrowGlyphDisplay.width = glyphWidth
+            let glyphDisplay = self.makeArrowGlyph(arrow.arrowCharacter, width: requiredWidth, range: arrow.indexRange)
+            // Center the arrow vertically on the math axis.
+            glyphDisplay.shiftDown = 0.5 * (glyphDisplay.ascent - glyphDisplay.descent) - axisHeight
+            arrowDisplay = glyphDisplay
         }
-        // Center the arrow vertically on the math axis.
-        arrowGlyphDisplay.shiftDown = 0.5 * (glyphAscent - glyphDescent) - styleFont.mathTable!.axisHeight
 
-        let opsDisplay = MTLargeOpLimitsDisplay(withNucleus: arrowGlyphDisplay, upperLimit: upperDisplay, lowerLimit: lowerDisplay, limitShift: 0, extraPadding: 0)
+        let opsDisplay = MTLargeOpLimitsDisplay(withNucleus: arrowDisplay, upperLimit: upperDisplay, lowerLimit: lowerDisplay, limitShift: 0, extraPadding: 0)
         if let upper = upperDisplay {
             opsDisplay.upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - upper.descent)
         }

@@ -555,6 +555,50 @@ class MTGlyphDisplay : MTDisplayDS {
     }
 }
 
+// MARK: - MTArrowPairDisplay
+
+/// Two arrows on top of each other, each centered horizontally.
+class MTArrowPairDisplay: MTDisplay {
+
+    private let upper: MTGlyphDisplay
+    private let lower: MTGlyphDisplay
+
+    init(upper: MTGlyphDisplay, lower: MTGlyphDisplay, range: NSRange) {
+        self.upper = upper
+        self.lower = lower
+        super.init()
+        self.range = range
+        self.width = max(upper.width, lower.width)
+        self.ascent = max(upper.ascent, lower.ascent)
+        self.descent = max(upper.descent, lower.descent)
+    }
+
+    override var textColor: MTColor? {
+        set {
+            super.textColor = newValue
+            upper.textColor = newValue
+            lower.textColor = newValue
+        }
+        get { super.textColor }
+    }
+
+    override var position: CGPoint {
+        set {
+            super.position = newValue
+            for arrow in [upper, lower] {
+                arrow.position = CGPointMake(newValue.x + (self.width - arrow.width) / 2, newValue.y)
+            }
+        }
+        get { super.position }
+    }
+
+    override func draw(_ context: CGContext) {
+        super.draw(context)
+        upper.draw(context)
+        lower.draw(context)
+    }
+}
+
 // MARK: - MTGlyphConstructionDisplay
 
 class MTGlyphConstructionDisplay:MTDisplayDS {

@@ -462,8 +462,10 @@ This is a list of formula types that the library currently supports:
 * Combinatorics (`\binom`, `\choose` etc.)
 * Geometry symbols (e.g. angle, congruence etc.)
 * Ratios, proportions, percentages
-* Math spacing
+* Math spacing (including `\mkern` and `\mskip` with a length in `mu`)
 * Overline and underline
+* Invisible content that takes up space (`\phantom`, `\hphantom`, `\vphantom`)
+* Extensible arrows with labels (`\xrightarrow`, `\xleftarrow`, `\xleftrightarrow`), also for chemical equilibria (`\xrightleftharpoons`, `\xrightequilibrium`, `\xleftequilibrium`, `\xrightleftarrows`)
 * Math accents
 * Matrices (including `\smallmatrix` and starred variants like `pmatrix*` with alignment)
 * Multi-line subscripts and limits (`\substack`)
