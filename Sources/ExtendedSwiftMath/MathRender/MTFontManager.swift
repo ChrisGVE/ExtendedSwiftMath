@@ -23,10 +23,12 @@ public class MTFontManager {
 
     public init() { }
 
-    @RWLocked
+    private let fontLock = NSLock()
     var nameToFontMap = [String: MTFont]()
 
     public func font(withName name:String, size:CGFloat) -> MTFont? {
+        fontLock.lock()
+        defer { fontLock.unlock() }
         var f = self.nameToFontMap[name]
         if f == nil {
             f = MTFont(fontWithName: name, size: size)

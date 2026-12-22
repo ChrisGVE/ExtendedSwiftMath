@@ -71,32 +71,23 @@ public class MTMathAtomFactory {
         "rrbracket" : "\u{27E7}",  // right double bracket
     ]
     
-    private static let delimValueLock = NSLock()
-    static var _delimValueToName = [String: String]()
-    public static var delimValueToName: [String: String] {
-        if _delimValueToName.isEmpty {
-            var output = [String: String]()
-            for (key, value) in Self.delimiters {
-                if let existingValue = output[value] {
-                    if key.count > existingValue.count {
+    /// The shortest name of each delimiter. A static constant is initialized once, on any thread.
+    public static let delimValueToName: [String: String] = {
+        var output = [String: String]()
+        for (key, value) in delimiters {
+            if let existingValue = output[value] {
+                if key.count > existingValue.count {
+                    continue
+                } else if key.count == existingValue.count {
+                    if key.compare(existingValue) == .orderedDescending {
                         continue
-                    } else if key.count == existingValue.count {
-                        if key.compare(existingValue) == .orderedDescending {
-                            continue
-                        }
                     }
                 }
-                output[value] = key
             }
-            // protect lazily loading table in a multi-thread concurrent environment
-            delimValueLock.lock()
-            defer { delimValueLock.unlock() }
-            if _delimValueToName.isEmpty {
-                _delimValueToName = output
-            }
+            output[value] = key
         }
-        return _delimValueToName
-    }
+        return output
+    }()
     
     public static let accents = [
         "grave" :  "\u{0300}",
@@ -116,40 +107,39 @@ public class MTMathAtomFactory {
         "overleftrightarrow" :  "\u{20E1}"  // Combining left right arrow above
     ]
     
-    private static let accentValueLock = NSLock()
-    static var _accentValueToName: [String: String]? = nil
-    public static var accentValueToName: [String: String] {
-        if _accentValueToName == nil {
-            var output = [String: String]()
-
-            for (key, value) in Self.accents {
-                if let existingValue = output[value] {
-                    if key.count > existingValue.count {
+    /// The shortest name of each accent. A static constant is initialized once, on any thread.
+    public static let accentValueToName: [String: String] = {
+        var output = [String: String]()
+        for (key, value) in accents {
+            if let existingValue = output[value] {
+                if key.count > existingValue.count {
+                    continue
+                } else if key.count == existingValue.count {
+                    if key.compare(existingValue) == .orderedDescending {
                         continue
-                    } else if key.count == existingValue.count {
-                        if key.compare(existingValue) == .orderedDescending {
-                            continue
-                        }
                     }
                 }
-                output[value] = key
             }
-            // protect lazily loading table in a multi-thread concurrent environment
-            accentValueLock.lock()
-            defer { accentValueLock.unlock() }
-            if _accentValueToName == nil {
-                _accentValueToName = output
-            }
+            output[value] = key
         }
-        return _accentValueToName!
-    }
+        return output
+    }()
     
     static var supportedLatexSymbolNames:[String] {
         let commands = MTMathAtomFactory.supportedLatexSymbols
         return commands.keys.map { String($0) }
     }
     
-    static var supportedLatexSymbols: [String: MTMathAtom] = [
+    /// Guards the two symbol tables, which `add(latexSymbol:value:)` can change at any time.
+    private static let symbolLock = NSRecursiveLock()
+
+    static var supportedLatexSymbols: [String: MTMathAtom] {
+        symbolLock.lock()
+        defer { symbolLock.unlock() }
+        return _supportedLatexSymbols
+    }
+
+    private static var _supportedLatexSymbols: [String: MTMathAtom] = [
         "square" : MTMathAtomFactory.placeholder(),
         
          // Greek characters
@@ -602,10 +592,11 @@ public class MTMathAtomFactory {
 		"Œ": ("OE", ""),
 	]
     
-    private static let textToLatexLock = NSLock()
     static var _textToLatexSymbolName: [String: String]? = nil
     public static var textToLatexSymbolName: [String: String] {
         get {
+            symbolLock.lock()
+            defer { symbolLock.unlock() }
             if self._textToLatexSymbolName == nil {
                 var output = [String: String]()
                 for (key, atom) in Self.supportedLatexSymbols {
@@ -626,12 +617,7 @@ public class MTMathAtomFactory {
                     }
                     output[atom.nucleus] = key
                 }
-                // protect lazily loading table in a multi-thread concurrent environment
-                textToLatexLock.lock()
-                defer { textToLatexLock.unlock() }
-                if self._textToLatexSymbolName == nil {
-                    self._textToLatexSymbolName = output
-                }
+                self._textToLatexSymbolName = output
             }
             return self._textToLatexSymbolName!
         }
@@ -853,12 +839,11 @@ public class MTMathAtomFactory {
      e.g. to define a symbol for "lcm" one can call:
      `MTMathAtomFactory.add(latexSymbol:"lcm", value:MTMathAtomFactory.operatorWithName("lcm", limits: false))` */
     public static func add(latexSymbol name: String, value: MTMathAtom) {
+        symbolLock.lock()
+        defer { symbolLock.unlock() }
         let _ = Self.textToLatexSymbolName
         // above force textToLatexSymbolName to initialise first, _textToLatexSymbolName also initialized.
-        // protect lazily loading table in a multi-thread concurrent environment
-        textToLatexLock.lock()
-        defer { textToLatexLock.unlock() }
-        supportedLatexSymbols[name] = value
+        _supportedLatexSymbols[name] = value
         Self._textToLatexSymbolName?[value.nucleus] = name
     }
     

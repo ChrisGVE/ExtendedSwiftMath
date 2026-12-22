@@ -20,17 +20,7 @@ enum InterElementSpaceType : Int {
     case nsThick
 }
 
-var interElementSpaceArray = [[InterElementSpaceType]]()
-private let interElementLock = NSLock()
-
-func getInterElementSpaces() -> [[InterElementSpaceType]] {
-    if interElementSpaceArray.isEmpty {
-        
-        interElementLock.lock()
-        defer { interElementLock.unlock() }
-        guard interElementSpaceArray.isEmpty else { return interElementSpaceArray }
-        
-        interElementSpaceArray =
+private let interElementSpaceArray: [[InterElementSpaceType]] =
         //   ordinary   operator   binary     relation  open       close     punct     fraction
         [  [.none,     .thin,     .nsMedium, .nsThick, .none,     .none,    .none,    .nsThin],    // ordinary
            [.thin,     .thin,     .invalid,  .nsThick, .none,     .none,    .none,    .nsThin],    // operator
@@ -41,7 +31,8 @@ func getInterElementSpaces() -> [[InterElementSpaceType]] {
            [.nsThin,   .nsThin,   .invalid,  .nsThin,  .nsThin,   .nsThin,  .nsThin,  .nsThin],    // punct
            [.nsThin,   .thin,     .nsMedium, .nsThick, .nsThin,   .none,    .nsThin,  .nsThin],    // fraction
            [.nsMedium, .nsThin,   .nsMedium, .nsThick, .none,     .none,    .none,    .nsThin]]    // radical
-    }
+
+func getInterElementSpaces() -> [[InterElementSpaceType]] {
     return interElementSpaceArray
 }
 
