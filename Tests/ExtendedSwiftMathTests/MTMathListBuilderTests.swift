@@ -3591,4 +3591,14 @@ final class MTMathListBuilderTests: XCTestCase {
             XCTAssertEqual(MTMathListBuilder.mathListToString(list), expected)
         }
     }
+
+    func testHyphenInText() throws {
+        let list = MTMathListBuilder.build(fromString: "\\text{a-b}")
+        XCTAssertEqual(list?.atoms.map { $0.nucleus }, ["a", "-", "b"])
+        XCTAssertEqual(list?.atoms.map { $0.type }, [.variable, .ordinary, .variable])
+        XCTAssertEqual(MTMathListBuilder.build(fromString: "a-b")?.atoms[1].nucleus, "\u{2212}")
+
+        let written = MTMathListBuilder.mathListToString(list)
+        XCTAssertEqual(MTMathListBuilder.build(fromString: written)?.atoms.map { $0.nucleus }, ["a", "-", "b"])
+    }
 }

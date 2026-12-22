@@ -535,6 +535,9 @@ public struct MTMathListBuilder {
             } else if spacesAllowed && char == " " {
                 // If spaces are allowed then spaces do not need escaping with a \ before being used.
                 atom = MTMathAtomFactory.atom(forLatexSymbol: " ")
+            } else if spacesAllowed && char == "-" {
+                // In text this is a hyphen, not a minus sign.
+                atom = MTMathAtom(type: .ordinary, value: "-")
             } else {
                 atom = MTMathAtomFactory.atom(forCharacter: char)
                 if atom == nil {
@@ -825,7 +828,8 @@ public struct MTMathListBuilder {
                     if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
                         str += "\\\(command) "
                     } else {
-                        str += "\(atom.nucleus)"
+                        // A minus sign is U+2212, so this is a hyphen, which only text can contain.
+                        str += atom.nucleus.replacingOccurrences(of: "-", with: "\\text{-}")
                     }
                 }
                 
