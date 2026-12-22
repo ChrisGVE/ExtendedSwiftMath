@@ -936,43 +936,6 @@ public struct MTMathListBuilder {
             frac.leftDelimiter = "(";
             frac.rightDelimiter = ")";
             return frac;
-        } else if command == "bra" {
-            // Dirac bra notation: \bra{psi} -> ⟨psi|
-            let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "langle")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "|")
-            inner.innerList = self.buildInternal(true)
-            return inner
-        } else if command == "ket" {
-            // Dirac ket notation: \ket{psi} -> |psi⟩
-            let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "|")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "rangle")
-            inner.innerList = self.buildInternal(true)
-            return inner
-        } else if command == "braket" {
-            // Dirac braket notation: \braket{phi}{psi} -> ⟨phi|psi⟩
-            let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "langle")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "rangle")
-            // Build the inner content: phi | psi
-            let phi = self.buildInternal(true)
-            let psi = self.buildInternal(true)
-            let content = MTMathList()
-            if let phiList = phi {
-                for atom in phiList.atoms {
-                    content.add(atom)
-                }
-            }
-            // Add the | separator
-            content.add(MTMathAtom(type: .ordinary, value: "|"))
-            if let psiList = psi {
-                for atom in psiList.atoms {
-                    content.add(atom)
-                }
-            }
-            inner.innerList = content
-            return inner
         } else if command == "operatorname" || command == "operatorname*" {
             // \operatorname{name} creates a custom operator with proper spacing
             // \operatorname*{name} creates an operator with limits above/below
@@ -1346,7 +1309,10 @@ public struct MTMathListBuilder {
             inner.delimiterHeight = sizeMultiplier  // Store multiplier, typesetter will compute actual height
 
             return inner
+        } else if let atom = self.physicsAtom(forCommand: command) {
+            return atom
         } else {
+            // A package command with a bad argument has already set its own error.
             let errorMessage = "Invalid command \\\(command)"
             self.setError(.invalidCommand, message:errorMessage)
             return nil;

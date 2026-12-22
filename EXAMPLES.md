@@ -205,6 +205,23 @@ f(x) = \begin{cases}
 
 The `\bra`, `\ket`, and `\braket` commands create proper quantum mechanical notation with angle brackets.
 
+`\braket{a|b}` gives the same result as `\braket{a}{b}`, and `\braket{a}` means `\braket{a}{a}`. The bars inside `\Braket` also grow with the content.
+
+## Physics Package
+```LaTeX
+\pdv[2]{\psi}{x} + \pdv{f}{x}{y} = \abs{\va{E}} \norm{\vu{n}}
+```
+
+These commands follow the LaTeX `physics` package:
+
+| Command | Result |
+| --- | --- |
+| `\abs{x}`, `\norm{x}` | Absolute value and norm. The delimiters grow with the content; `\abs*` and `\norm*` keep their normal size |
+| `\vb{x}`, `\va{x}`, `\vu{x}` | Bold vector, bold vector with an arrow, unit vector with a hat. `\vb*`, `\va*` and `\vu*` use bold italic |
+| `\dv{x}`, `\dv{f}{x}`, `\dv[n]{f}{x}` | Derivative, with an optional order |
+| `\pdv{x}`, `\pdv{f}{x}`, `\pdv[n]{f}{x}`, `\pdv{f}{x}{y}` | Partial derivative; the last form is the mixed second derivative |
+| `\dv*{f}{x}`, `\pdv*{f}{x}` | The same on one line, with a slash |
+
 ## Custom Operators
 ```LaTeX
 \operatorname{argmax}_{x \in \mathbb{R}} f(x) = \operatorname*{lim}_{n \to \infty} a_n

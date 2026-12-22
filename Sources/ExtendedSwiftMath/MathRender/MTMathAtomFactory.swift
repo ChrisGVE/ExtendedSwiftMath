@@ -653,6 +653,8 @@ public class MTMathAtomFactory {
         "mathbfit": .boldItalic,
         "bm": .boldItalic,
         "boldsymbol": .boldItalic,
+        "vb": .bold,
+        "vb*": .boldItalic,
         "text": .roman,
         // Note: operatorname is handled specially in MTMathListBuilder to create proper operators
     ]
