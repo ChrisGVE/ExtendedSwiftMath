@@ -163,6 +163,8 @@ struct MTSiunitxUnit {
         guard self.hasNumericPower, let value = Decimal(string: power, locale: Locale(identifier: "en_US_POSIX")) else {
             throw MTSiunitxError("The power '\(power)' of a unit of siunitx is not a number")
         }
+        // `Decimal` would leave out digits after this many
+        guard power.count <= 38 else { throw MTSiunitxError("The power '\(power)' of a unit of siunitx has too many digits") }
         return value
     }
 }

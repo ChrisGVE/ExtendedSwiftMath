@@ -114,7 +114,9 @@ extension MTSiunitxUnit {
         guard prefix.isEmpty || prefixPower != nil else {
             throw MTSiunitxError("The prefix \(prefix) of siunitx cannot be combined with a power of ten")
         }
-        let sum = try Decimal(exponent) / self.powerValue() + Decimal(prefixPower ?? 0)
+        let power = try self.powerValue()
+        guard power != 0 else { throw MTSiunitxError("A unit of siunitx with the power 0 cannot be combined with a power of ten") }
+        let sum = Decimal(exponent) / power + Decimal(prefixPower ?? 0)
         if sum == 0 {
             prefix = ""
             prefixPower = nil

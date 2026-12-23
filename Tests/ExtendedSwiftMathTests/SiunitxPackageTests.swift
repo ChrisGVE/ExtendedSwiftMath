@@ -1787,4 +1787,21 @@ final class SiunitxPackageTests: XCTestCase {
         XCTAssertEqual(error(#"\unit{x\nn{1}}"#), message)
         XCTAssertEqual(error(#"\DeclareSIUnit\foo{\uu{1}}\unit{\foo}"#), message)
     }
+
+    /// The power of ten cannot be divided by the power 0, and powers with more digits than a `Decimal` has cannot change.
+    func testPowersThatCannotBeCombined() {
+        let message = "A unit of siunitx with the power 0 cannot be combined with a power of ten"
+        XCTAssertEqual(self.error(#"\qty[prefix-mode=combine-exponent]{1e3}{\metre\tothe{0}}"#), message)
+        XCTAssertEqual(self.error(#"\qty[prefix-mode=combine-exponent]{1e3}{\metre\tothe{0.0}\second}"#), message)
+        check([
+            (#"\qty[prefix-mode=combine-exponent]{1e0}{\metre\tothe{0}}"#, #"1\, \mathrm{m}^{0}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e3}{\second\metre\tothe{0}}"#, #"1\, \mathrm{ks}\, \mathrm{m}^{0}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1e3}{\kilo\metre\tothe{0}}"#, #"1\times 10^{3}\, \mathrm{m}^{0}"#),
+        ])
+        for power in [String(repeating: "9", count: 39), "0." + String(repeating: "0", count: 40) + "1"] {
+            XCTAssertEqual(self.error("\\unit{\\per\\metre\\tothe{\(power)}}"),
+                           "The power '\(power)' of a unit of siunitx has too many digits")
+            check([("\\unit{\\metre\\tothe{\(power)}}", "\\mathrm{m}^{\(power)}")])
+        }
+    }
 }
