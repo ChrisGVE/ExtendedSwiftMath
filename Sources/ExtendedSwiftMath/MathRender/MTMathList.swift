@@ -206,7 +206,7 @@ public class MTMathAtom: NSObject {
     public var indexRange = NSRange(location: 0, length: 0) // indexRange in list that this atom tracks:
     
     /** The font style to be used for the atom. */
-    var fontStyle: MTFontStyle = .defaultStyle
+    public var fontStyle: MTFontStyle = .defaultStyle
     
     /// If this atom was formed by fusion of multiple atoms, then this stores the list of atoms that were fused to create this one.
     /// This is used in the finalizing and preprocessing steps.
@@ -223,12 +223,12 @@ public class MTMathAtom: NSObject {
         self.fusedAtoms = atom.fusedAtoms
     }
     
-    override init() { }
+    public override init() { }
     
     /// Factory function to create an atom with a given type and value.
     /// - parameter type: The type of the atom to instantiate.
     /// - parameter value: The value of the atoms nucleus. The value is ignored for fractions and radicals.
-    init(type:MTMathAtomType, value:String) {
+    public init(type:MTMathAtomType, value:String) {
         self.type = type
         self.nucleus = type == .radical ? "" : value
     }
@@ -400,7 +400,7 @@ public class MTFraction: MTMathAtom {
         }
     }
     
-    init(hasRule rule:Bool = true) {
+    public init(hasRule rule:Bool = true) {
         super.init()
         self.type = .fraction
         self.hasRule = rule
@@ -450,7 +450,7 @@ public class MTRadical: MTMathAtom {
         self.nucleus = ""
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .radical
         self.nucleus = ""
@@ -496,7 +496,7 @@ public class MTLargeOperator: MTMathAtom {
         self.limits = op!.limits
     }
     
-    init(value: String, limits: Bool) {
+    public init(value: String, limits: Bool) {
         super.init(type: .largeOperator, value: value)
         self.limits = limits
     }
@@ -548,7 +548,7 @@ public class MTInner: MTMathAtom {
         self.middleDelimiters = (inner?.middleDelimiters ?? []).map { ($0.index, MTMathAtom($0.delimiter)) }
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .inner
     }
@@ -596,7 +596,7 @@ public class MTOverLine: MTMathAtom {
         self.innerList = MTMathList(over!.innerList)
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .overline
     }
@@ -618,7 +618,7 @@ public class MTUnderLine: MTMathAtom {
         self.innerList = MTMathList(under?.innerList)
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .underline
     }
@@ -648,7 +648,7 @@ public class MTAccent: MTMathAtom {
         self.isWide = accent?.isWide ?? false
     }
 
-    init(value: String) {
+    public init(value: String) {
         super.init()
         self.type = .accent
         self.nucleus = value
@@ -680,7 +680,7 @@ public class MTOverUnder: MTMathAtom {
         self.isStackrel = overUnder?.isStackrel ?? false
     }
 
-    override init() {
+    public override init() {
         super.init()
         self.type = .overUnder
     }
@@ -721,7 +721,7 @@ public class MTCancel: MTMathAtom {
         self.cancelType = cancel?.cancelType ?? .forward
     }
 
-    override init() {
+    public override init() {
         super.init()
         self.type = .cancel
     }
@@ -760,7 +760,7 @@ public class MTOverlap: MTMathAtom {
         self.overlapType = overlap?.overlapType ?? .right
     }
 
-    override init() {
+    public override init() {
         super.init()
         self.type = .overlap
     }
@@ -798,7 +798,7 @@ public class MTPhantom: MTMathAtom {
         self.phantomType = phantom?.phantomType ?? .full
     }
 
-    override init() {
+    public override init() {
         super.init()
         self.type = .phantom
     }
@@ -854,7 +854,7 @@ public class MTBond: MTMathAtom {
         self.bondType = bond?.bondType ?? .single
     }
 
-    init(_ bondType: BondType) {
+    public init(_ bondType: BondType) {
         super.init()
         self.type = .bond
         self.bondType = bondType
@@ -924,7 +924,7 @@ public class MTExtensibleArrow: MTMathAtom {
         self.minimumLength = arrow?.minimumLength ?? 0
     }
 
-    override init() {
+    public override init() {
         super.init()
         self.type = .extensibleArrow
     }
@@ -953,7 +953,7 @@ public class MTMathSpace: MTMathAtom {
         self.space = space?.space ?? 0
     }
     
-    init(space:CGFloat) {
+    public init(space:CGFloat) {
         super.init()
         self.type = .space
         self.space = space
@@ -997,7 +997,7 @@ public class MTMathStyle: MTMathAtom {
         self.style = style!.style
     }
     
-    init(style:MTLineStyle) {
+    public init(style:MTLineStyle) {
         super.init()
         self.type = .style
         self.style = style
@@ -1020,7 +1020,7 @@ public class MTMathColor: MTMathAtom {
         self.innerList = MTMathList(color?.innerList)
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .color
     }
@@ -1051,7 +1051,7 @@ public class MTMathTextColor: MTMathAtom {
         self.innerList = MTMathList(color?.innerList)
     }
 
-    override init() {
+    public override init() {
         super.init()
         self.type = .textcolor
     }
@@ -1082,7 +1082,7 @@ public class MTMathColorbox: MTMathAtom {
         self.innerList = MTMathList(cbox?.innerList)
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .colorBox
     }
@@ -1133,7 +1133,7 @@ public class MTMathTable: MTMathAtom {
     
     // The cells are left as they are when a table is finalized: the typesetter finalizes each cell itself.
 
-    init(environment: String?) {
+    public init(environment: String?) {
         super.init()
         self.type = .table
         self.environment = environment ?? ""
@@ -1157,7 +1157,7 @@ public class MTMathTable: MTMathAtom {
         self.cells = cellCopy
     }
     
-    override init() {
+    public override init() {
         super.init()
         self.type = .table
     }
@@ -1230,7 +1230,7 @@ extension MTMathList {
  */
 public class MTMathList : NSObject {
     
-    init?(_ list:MTMathList?) {
+    public init?(_ list:MTMathList?) {
         guard let list = list else { return nil }
         self.atoms = MTStackGuard.run { list.atoms.map { $0.copy() } }
     }
