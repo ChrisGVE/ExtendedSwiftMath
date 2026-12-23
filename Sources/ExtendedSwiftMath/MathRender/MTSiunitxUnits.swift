@@ -352,7 +352,7 @@ extension MTSiunitxFormatter {
     private func roman(_ text: String) -> String { "\\mathrm{\(text)}" }
 
     private func latex(of units: [MTSiunitxUnit]) throws -> String {
-        var mode = mathMode == .display ? options.displayPerMode : options.inlinePerMode
+        var mode = builder.mathMode == .display ? options.displayPerMode : options.inlinePerMode
         if mode == .singleSymbol {
             // This is what the package does. Its manual asks for exactly one unit in the denominator.
             mode = units.count > 1 && units.filter { $0.isInDenominator }.count % 2 == 1 ? .symbol : .power

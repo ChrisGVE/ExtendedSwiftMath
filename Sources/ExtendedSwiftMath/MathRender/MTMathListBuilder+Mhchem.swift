@@ -24,6 +24,8 @@ extension MTMathListBuilder {
                                                parsedBy parse: (MTMhchemSource, Range<Int>) -> MTMathList?) -> MTMathList? {
         guard let text = self.verbatimArgument(of: command) else { return nil }
         let source = MTMhchemSource(text, tables: self.tables)
+        source.packageState = self.packageState
+        source.mathMode = self.mathMode
         let list = parse(source, 0 ..< source.text.count)
         if let error = source.error {
             if self.error == nil { self.error = error }

@@ -1472,4 +1472,235 @@ final class SiunitxPackageTests: XCTestCase {
             XCTAssertEqual(self.error("\\complexnum{1:\(phase)}"), "Invalid number '\(phase)'")
         }
     }
+
+    // MARK: - Version 2 and settings
+
+    /// The package still has the commands of version 2. `\SI` can have a unit in front, such as a currency.
+    func testVersion2Commands() {
+        check([
+            (#"\si{\metre\per\second}"#, #"\mathrm{m}\, \mathrm{s}^{-1}"#),
+            (#"\si[per-mode=symbol]{\metre\per\second}"#, #"\mathrm{m}/\mathrm{s}"#),
+            (#"\si{m/s}"#, #"\mathrm{m}/\mathrm{s}"#),
+            (#"\SI{1.5}{\metre}"#, #"1.5\, \mathrm{m}"#),
+            (#"\SI[round-mode=places]{1.234}{\metre}"#, #"1.23\, \mathrm{m}"#),
+            (#"\SI{1.99}[\$]{\per\kilogram}"#, #"\mathrm{\$ }1.99\, \mathrm{kg}^{-1}"#),
+            (#"\SI{1.99}[\$]{}"#, #"\mathrm{\$ }1.99"#),
+            (#"\SI{1.99}[]{\metre}"#, #"1.99\, \mathrm{m}"#),
+            (#"\SI[per-mode=symbol]{1.99}[\$]{\per\kilogram}"#, #"\mathrm{\$ }1.99/\mathrm{kg}"#),
+            (#"\SI{12}{\degree}"#, #"12\mathrm{\degree }"#),
+            (#"\SIlist{1;2;3}{\metre}"#, #"1\, \mathrm{m},\  2\, \mathrm{m}\  \mathrm{and}\  3\, \mathrm{m}"#),
+            (#"\SIlist[list-units=single]{1;2;3}{\metre}"#, #"1,\  2\  \mathrm{and}\  3\, \mathrm{m}"#),
+            (#"\SIrange{1}{2}{\metre}"#, #"1\, \mathrm{m}\  \mathrm{to}\  2\, \mathrm{m}"#),
+            (#"\SIrange[range-units=single]{1}{2}{\metre}"#, #"1\  \mathrm{to}\  2\, \mathrm{m}"#),
+            (#"\SI{1}{}"#, "1"),
+        ])
+    }
+
+    /// Settings apply to the rest of the formula, also in its nested parts.
+    func testSetup() {
+        check([
+            (#"\sisetup{output-decimal-marker={,}}\num{1.5}+\num{2.5}"#, "1{,}5+2{,}5"),
+            (#"\sisetup{}\num{1.5}"#, "1.5"),
+            (#"\num{1.5}\sisetup{output-decimal-marker={,}}\num{1.5}"#, "1.51{,}5"),
+            (#"\sisetup{round-mode=places}\sisetup{round-precision=1}\num{1.55}\num[round-precision=3]{1.55}\num{1.55}"#,
+             "1.61.5501.6"),
+            (#"\sisetup{per-mode=symbol}\qty{1}{\metre\per\second}"#, #"1\, \mathrm{m}/\mathrm{s}"#),
+            (#"\sisetup{quantity-product=\cdot}\qty{1}{\degree}\qty{1}{\metre}"#, #"1\mathrm{\degree }1\cdot \mathrm{m}"#),
+            (#"\sisetup{group-digits=none}\num[parse-numbers=false]{\num{12345}}"#, "12345"),
+            (#"\num[parse-numbers=false]{\num{12345}}"#, "12345"),
+            (#"\sisetup{angle-mode=arc,complex-root-position=before-number}\ang{1.5}\complexnum{1+2i}"#,
+             #"1\mathrm{\degree }30{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}1+\mathrm{i}2"#),
+            (#"\sisetup{group-digits=none}\text{\num{12345}}"#, "12345"),
+            (#"\sisetup{group-digits=none}\sqrt{\num{12345}}"#, #"\sqrt{12345}"#),
+        ])
+    }
+
+    func testDeclaredUnits() {
+        check([
+            (#"\DeclareSIUnit\foo{fo}\qty{1}{\kilo\foo}"#, #"1\, \mathrm{kfo}"#),
+            (#"\DeclareSIUnit{\foo}{fo}\qty{1}{\foo\squared}"#, #"1\, \mathrm{fo}^{2}"#),
+            (#"\DeclareSIUnit\foo{\metre\per\second}\unit{\foo}"#, #"\mathrm{m}\, \mathrm{s}^{-1}"#),
+            (#"\DeclareSIUnit\foo{\metre\per\second}\unit{\per\foo}"#, #"\mathrm{m}^{-1}\, \mathrm{s}^{-1}"#),
+            (#"\DeclareSIUnit\metre{M}\unit{\metre\cm}"#, #"\mathrm{M}\, \mathrm{cM}"#),
+            (#"\DeclareSIUnit[quantity-product={}]\foo{fo}\qty{1}{\foo}\qty{1}{\foo\metre}"#,
+             #"1\mathrm{fo}1\, \mathrm{fo}\, \mathrm{m}"#),
+            (#"\DeclareSIUnit[per-mode=symbol]\kmph{\km\per\hour}\qty{1}{\kmph}\unit{\km\per\hour}"#,
+             #"1\, \mathrm{km}/\mathrm{hkm}\, \mathrm{h}^{-1}"#),
+            (#"\DeclareSIUnit\knot{kn}\DeclareSIUnit\nm{NM}\unit{\nm\per\knot}"#, #"\mathrm{NM}\, \mathrm{kn}^{-1}"#),
+            (#"\DeclareSIUnit\molar{\mole\per\cubic\deci\metre}\unit{\milli\molar}"#, #"\mathrm{mmol}\, \mathrm{dm}^{-3}"#),
+            (#"\DeclareSIUnit\foo{f\text{o}^2}\unit{\foo}"#, #"\mathrm{fo}^{\mathrm{2}}"#),
+            (#"\DeclareSIPrefix\mypre{K}{3}\unit{\mypre\metre}"#, #"\mathrm{Km}"#),
+            (#"\DeclareSIPrefix\mypre{K}{3}\qty[prefix-mode=combine-exponent]{1e3}{\metre}"#, #"1\, \mathrm{Km}"#),
+            (#"\DeclareSIPrefix\mypre{X}{5}\qty[prefix-mode=combine-exponent]{1e5}{\metre}"#, #"1\, \mathrm{Xm}"#),
+            (#"\DeclareSIPrefix\mypre{X}{5}\qty[prefix-mode=extract-exponent]{1}{\mypre\metre}"#, #"1\times 10^{5}\, \mathrm{m}"#),
+            (#"\DeclareSIPrefix\mypre{X}{-5}\qty[prefix-mode=extract-exponent]{1}{\mypre\metre}"#,
+             #"1\times 10^{-5}\, \mathrm{m}"#),
+            (#"\DeclareBinaryPrefix{\mybi}{Xi}{100}\unit{\mybi\byte}"#, #"\mathrm{XiB}"#),
+            (#"\DeclareSIPower\quartic\tothefourth{4}\unit{\quartic\metre\per\second\tothefourth}"#,
+             #"\mathrm{m}^{4}\, \mathrm{s}^{-4}"#),
+            (#"\DeclareSIPower{\quartic}{\tothefourth}{4}\unit{\quartic\metre}"#, #"\mathrm{m}^{4}"#),
+            (#"\DeclareSIPrePower\quartic{4}\unit{\quartic\metre}"#, #"\mathrm{m}^{4}"#),
+            (#"\DeclareSIPostPower\tothefourth{4}\unit{\metre\tothefourth}"#, #"\mathrm{m}^{4}"#),
+            (#"\DeclareSIQualifier\polymer{pol}\unit{\gram\polymer\per\mole\polymer}"#,
+             #"\mathrm{g}_{\mathrm{pol}}\, \mathrm{mol}^{-1}_{\mathrm{pol}}"#),
+            (#"\DeclareSIQualifier\cat{cat}\unit[qualifier-mode=bracket]{\gram\cat}"#, #"\mathrm{g}(\mathrm{cat})"#),
+            (#"\DeclareSIUnit\foo{\bar}\unit{\foo}"#, #"\mathrm{bar}"#),
+            (#"\DeclareSIPower\a\b{x}\unit{\a\metre}"#, #"\mathrm{m}^{x}"#),
+        ])
+    }
+
+    /// Settings and other packages do not lose each other in a formula inside a chemical one.
+    func testSettingsInsideOtherCommands() {
+        check([
+            (#"\sisetup{group-digits=none}\ce{A ->[$\num{12345}$] B}\num{12345}"#,
+             MTMathListBuilder.mathListToString(MTMathListBuilder.build(fromString: #"\ce{A ->[$12345$] B}12345"#))),
+            (#"\ce{A$\sisetup{group-digits=none}\num{12345}$}\num{12345}"#, #"\mathrm{A}1234512\, 345"#),
+            (#"\sisetup{group-digits=none}\left(\frac{\num{12345}}{x^{\num{12345}}}\right)"#, #"\left( \frac{12345}{x^{12345}}\right) "#),
+            (#"\sisetup{group-digits=none}\begin{matrix}\num{12345}&\num{12345}\end{matrix}"#,
+             #"\begin{matrix}12345&12345\end{matrix}"#),
+            (#"\ce{A$\unit[per-mode=symbol-or-fraction]{\metre\per\second}$}"#, #"\mathrm{A}\frac{\mathrm{m}}{\mathrm{s}}"#),
+            (#"$\ce{A$\unit[per-mode=symbol-or-fraction]{\metre\per\second}$}$"#, #"\textstyle \mathrm{Am}/\mathrm{s}"#),
+        ])
+    }
+
+    func testInvalidSettings() {
+        let errors = [
+            (#"\sisetup{foo=1}\num{1}"#, "Unknown option foo of siunitx"),
+            (#"\sisetup"#, #"Missing { after \sisetup"#),
+            (#"\DeclareSIUnit\foo\unit{\foo}"#, #"Missing { after \DeclareSIUnit"#),
+            (#"\DeclareSIUnit{foo}{fo}"#, #"Missing command after \DeclareSIUnit"#),
+            (#"\DeclareSIUnit\"#, #"Missing command after \DeclareSIUnit"#),
+            (#"\DeclareSIUnit\foo{\foo}\unit{\foo}"#, #"The unit \foo of siunitx has too many parts"#),
+            (#"\DeclareSIUnit\foo{\kilo\foo}\unit{\foo}"#, #"A unit cannot have two parts like \kilo"#),
+            (#"\DeclareSIUnit\foo{\num{1}}\unit{\foo}"#, #"\num cannot be part of an option or a unit of siunitx"#),
+            (#"\DeclareSIUnit[foo=1]\foo{fo}\unit{\foo}"#, "Unknown option foo of siunitx"),
+            (#"\DeclareSIPrefix\x{x}{a}"#, #"'a' is not an integer in \DeclareSIPrefix"#),
+            // A unit has a meaning only as an argument
+            (#"\DeclareSIUnit\foo{fo}\foo"#, #"Invalid command \foo"#),
+            (#"\SI{1}[x{\metre}"#, #"Missing ] after \SI"#),
+        ]
+        for (formula, message) in errors { XCTAssertEqual(self.error(formula), message, formula) }
+    }
+
+    /// Each unit consists of the one before it twice.
+    func testUnitsThatGrow() {
+        let units = "abcdefghijklmnopqrstuvwxyz".map { String($0) }
+        let declarations = zip(units.dropFirst(), units).map { "\\DeclareSIUnit\\\($0){\\\($1)\\\($1)}" }.joined()
+        XCTAssertEqual(self.error("\\DeclareSIUnit\\a{a}\(declarations)\\unit{\\c}"), nil)
+        XCTAssertTrue(self.error("\\DeclareSIUnit\\a{a}\(declarations)\\unit{\\z}")?.hasSuffix("of siunitx has too many parts") ?? false)
+    }
+
+    // MARK: - The package
+
+    /// Parses with the given packages only.
+    private func build(_ formula: String, with packages: [MTPackage]) -> (latex: String, error: String?) {
+        let tables = MTCommandTables(packages: packages, added: MTCommandTables.AddedSymbols())
+        var builder = MTMathListBuilder(string: formula, tables: tables)
+        let list = builder.build()
+        return (MTMathListBuilder.mathListToString(list), builder.error?.localizedDescription)
+    }
+
+    func testPreamble() {
+        let preamble = #"\sisetup{output-decimal-marker={,}, per-mode=symbol} \DeclareSIUnit\foo{fo}"#
+        let package = MTPackage.siunitx(preamble: preamble)
+        XCTAssertEqual(package.name, MTPackage.siunitx.name)
+        let result = self.build(#"\qty{1.5}{\foo\per\second}\sisetup{output-decimal-marker=.}\num{1.5}"#, with: [package])
+        XCTAssertEqual(result.latex, #"1{,}5\, \mathrm{fo}/\mathrm{s}1.5"#)
+        XCTAssertNil(result.error)
+        // The next formula starts with the preamble again
+        XCTAssertEqual(self.build(#"\num{1.5}"#, with: [package]).latex, "1{,}5")
+        XCTAssertEqual(self.build(#"\num{1.5}"#, with: [.siunitx(preamble: "")]).latex, "1.5")
+    }
+
+    func testInvalidPreamble() {
+        for (preamble, message) in [(#"\sisetup{foo=1}"#, "Unknown option foo of siunitx"), (#"\foo"#, #"Invalid command \foo"#),
+                                    ("x", #"only \sisetup and commands that declare something can be in it"#),
+                                    (#"\num{1}"#, #"only \sisetup and commands that declare something can be in it"#),
+                                    (#"\sisetup{}}"#, "Mismatched braces."), (#"\sisetup{"#, "Missing closing brace")] {
+            let package = MTPackage.siunitx(preamble: preamble)
+            for formula in [#"\num{1}"#, #"\unit{\metre}"#, #"\sisetup{}"#] {
+                XCTAssertEqual(self.build(formula, with: [package]).error, "Invalid preamble of siunitx: \(message)", preamble)
+            }
+        }
+    }
+
+    func testEveryCommandWorksWithoutOtherPackages() {
+        let formulas = [
+            "num": #"\num{1.5}"#, "unit": #"\unit{\metre}"#, "qty": #"\qty{1}{\metre}"#, "ang": #"\ang{1;2;3}"#,
+            "duration": #"\duration{1;2;3}"#, "numlist": #"\numlist{1;2;3}"#, "numproduct": #"\numproduct{1x2}"#,
+            "numrange": #"\numrange{1}{2}"#, "qtylist": #"\qtylist{1;2;3}{\metre}"#, "qtyproduct": #"\qtyproduct{1x2}{\metre}"#,
+            "qtyrange": #"\qtyrange{1}{2}{\metre}"#, "complexnum": #"\complexnum{1:30}"#, "complexqty": #"\complexqty{1+2i}{\ohm}"#,
+            "si": #"\si{\angstrom\hbar}"#, "SI": #"\SI{1}[\$]{\degreeCelsius}"#, "SIlist": #"\SIlist{1;2}{\metre}"#,
+            "SIrange": #"\SIrange{1}{2}{\metre}"#, "sisetup": #"\sisetup{per-mode=fraction}\unit{\metre\per\second}"#,
+            "DeclareSIUnit": #"\DeclareSIUnit\foo{fo}\unit{\foo}"#, "DeclareSIPrefix": #"\DeclareSIPrefix\foo{fo}{5}\unit{\foo\metre}"#,
+            "DeclareBinaryPrefix": #"\DeclareBinaryPrefix\foo{fo}{5}\unit{\foo\metre}"#,
+            "DeclareSIPower": #"\DeclareSIPower\foo\bar{5}\unit{\foo\metre}"#,
+            "DeclareSIPrePower": #"\DeclareSIPrePower\foo{5}\unit{\foo\metre}"#,
+            "DeclareSIPostPower": #"\DeclareSIPostPower\foo{5}\unit{\metre\foo}"#,
+            "DeclareSIQualifier": #"\DeclareSIQualifier\foo{fo}\unit{\metre\foo}"#,
+        ]
+        XCTAssertEqual(Set(formulas.keys), Set(MTPackage.siunitx.commands.keys))
+        for (name, formula) in formulas {
+            let alone = self.build(formula, with: [.siunitx]), all = self.build(formula, with: MTPackageRegistry.defaultPackages)
+            XCTAssertNil(alone.error, name)
+            XCTAssertFalse(alone.latex.isEmpty, name)
+            XCTAssertEqual(alone.latex, all.latex, name)
+        }
+    }
+
+    /// The names of units keep their meaning in the rest of the formula.
+    func testUnitsAreNotSymbols() {
+        check([(#"\unit{\pm}\pm\square\unit{\square\metre}"#, #"\mathrm{pm}\pm \square \mathrm{m}^{2}"#)])
+        XCTAssertEqual(self.error(#"\metre"#), #"Invalid command \metre"#)
+        XCTAssertEqual(self.error(#"\kilo"#), #"Invalid command \kilo"#)
+    }
+
+    // MARK: - Any input
+
+    func testAnyCombinationOfTokens() {
+        let number = ["1", "0", ".", "-", "+", "e", "(", ")", ":", ";", "x", "i", "<", "{}", #"\pm "#, " "]
+        let unit = [#"\metre"#, #"\kilo"#, #"\per"#, #"\squared"#, #"\of{x}"#, #"\tothe{2}"#, "m", "^", "_", "/", ".", "{}", "~", "2", #"\gram"#]
+        let options = ["", "[uncertainty-mode=separate,list-units=bracket,product-units=power,range-exponents=combine]",
+                       "[prefix-mode=combine-exponent,exponent-mode=engineering,per-mode=fraction]",
+                       "[prefix-mode=extract-exponent,round-mode=figures,angle-mode=arc,duration-mode=decimal]"]
+        let font = MTFontManager.fontManager.defaultFont
+        func check(_ formula: String) {
+            var error: NSError?
+            guard let list = MTMathListBuilder.build(fromString: formula, error: &error) else {
+                XCTAssertNotNil(error, formula)
+                return
+            }
+            XCTAssertNotNil(MTTypesetter.createLineForMathList(list.finalized, font: font, style: .display), formula)
+        }
+        var index = 0
+        for a in number { for b in number { for c in number {
+            let text = a + b + c, option = options[index % 4]
+            index += 1
+            switch index % 5 {
+            case 0: check("\\qty\(option){\(text)}{\\kilo\\gram}")
+            case 1: check("\\ang\(option){\(text)}")
+            case 2: check("\\qtylist\(option){\(text)}{\\metre}")
+            case 3: check("\\qtyproduct\(option){\(text)}{\\kilo\\metre}")
+            default: check("\\complexqty\(option){\(text)}{\\ohm}")
+            }
+            check("\\num\(option){1\(text)2}")
+        } } }
+        for a in unit { for b in unit { for c in unit {
+            index += 1
+            check("\\qty\(options[index % 4]){2e3}{\(a + b + c)}")
+        } } }
+    }
+
+    /// Each font can typeset what the commands give.
+    func testEveryFont() {
+        let list = MTMathListBuilder.build(fromString: #"""
+            \num{<-12345.678(9)e-3}\qty[per-mode=fraction]{1.5}{\kilo\metre\per\micro\second\squared}\ang{1;2;3}\unit{\ohm\degreeCelsius}
+            \numlist{1;2;3}\numproduct{1x2}\qtyrange[range-phrase=--]{1}{2}{\percent}\complexnum{1:30}\unit{\angstrom\hbar\bohr}
+            """#)
+        for mathFont in MathFont.allCases {
+            let font = MTFontManager.fontManager.font(withName: mathFont.rawValue, size: 20)
+            let display = MTTypesetter.createLineForMathList(list, font: font, style: .display)
+            XCTAssertGreaterThan(display?.width ?? 0, 500, mathFont.rawValue)
+        }
+    }
 }

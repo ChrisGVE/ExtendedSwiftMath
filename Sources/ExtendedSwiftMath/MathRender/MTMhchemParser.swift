@@ -20,6 +20,9 @@ final class MTMhchemSource {
     private let closingBraces: [Int: Int]
     /// What the commands in the formula mean.
     let tables: MTCommandTables
+    /// What packages keep and the style of the formula around this one, for the parts that are written in TeX.
+    var packageState = [String: Any]()
+    var mathMode = MTMathListBuilder.MathMode.display
 
     init(_ string: String, tables: MTCommandTables = MTPackageRegistry.tables) {
         self.tables = tables
@@ -104,6 +107,8 @@ final class MTMhchemSource {
     /// Parses a part that is written in TeX instead of the chemical notation.
     func tex(_ range: Range<Int>) -> [MTMathAtom] {
         var builder = MTMathListBuilder(string: String(text[range]), tables: tables)
+        builder.packageState = packageState
+        builder.mathMode = mathMode
         let list = builder.buildInternal(false)
         if builder.hasCharacters {
             builder.setError(.mismatchBraces, message: "Mismatched braces: \(builder.string)")

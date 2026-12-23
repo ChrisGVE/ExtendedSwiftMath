@@ -11,48 +11,138 @@ public extension MTPackage {
 
     /// The LaTeX `siunitx` package: numbers with `\num`, units with `\unit`, quantities with `\qty`, angles with
     /// `\ang`, and lists, products and ranges of numbers and quantities.
-    static let siunitx = MTPackage(builtIn: "siunitx", commands: [
-        "num": .list { $0.siunitx($1) { command in
-            let number = try command.next()
-            return try command.formatter().number(number)
-        } },
-        "unit": .list { $0.siunitx($1) { command in
+    ///
+    /// Units, and prefixes such as `\kilo`, have a meaning only inside the argument for a unit. `\sisetup` and the
+    /// commands that declare units apply to the rest of the formula. Settings for all formulas are possible with
+    /// `siunitx(preamble:)`.
+    static let siunitx = MTPackage(builtIn: "siunitx", commands: siunitxCommands(startingWith: .success(MTSiunitxState())))
+
+    /// The `siunitx` package with commands that apply before each formula, as in the preamble of a document:
+    ///
+    ///     MTPackageRegistry.load(.siunitx(preamble: #"\sisetup{output-decimal-marker={,}} \DeclareSIUnit\foo{fo}"#))
+    ///
+    /// Loading it replaces the package that is loaded from the start. If the preamble is invalid, each command of the
+    /// package reports the error.
+    static func siunitx(preamble: String) -> MTPackage {
+        MTPackage(builtIn: "siunitx", commands: siunitxCommands(startingWith: Result { try MTSiunitxState(preamble: preamble) }))
+    }
+
+    private static func siunitxCommands(startingWith state: Result<MTSiunitxState, Error>) -> [String: Command] {
+        func command(_ body: @escaping (inout MTSiunitxCommand) throws -> [MTMathAtom]) -> Command {
+            .list { $0.siunitx($1, state, body) }
+        }
+        let unit = command { command in
             let unit = try command.next()
             return try command.formatter(unit: unit).unit(unit)
-        } },
-        "qty": .list { $0.siunitx($1) { command in
-            let number = try command.next(), unit = try command.next()
-            return try command.formatter(unit: unit).quantity(number, unit)
-        } },
-        "ang": .list { $0.siunitx($1) { command in
-            let angle = try command.next(), formatter = try command.formatter()
-            return try formatter.sexagesimal(angle, formatter.options.angle)
-        } },
-        "duration": .list { $0.siunitx($1) { command in
-            let duration = try command.next(), formatter = try command.formatter()
-            return try formatter.sexagesimal(duration, formatter.options.duration)
-        } },
-        "numlist": .list { $0.siunitx($1) { try $0.formatter().list($0.next()) } },
-        "numproduct": .list { $0.siunitx($1) { try $0.formatter().product($0.next()) } },
-        "numrange": .list { $0.siunitx($1) { try $0.formatter().range($0.next(), $0.next()) } },
-        "qtylist": .list { $0.siunitx($1) { command in
+        }
+        let quantityList = command { command in
             let numbers = try command.next(), unit = try command.next()
             return try command.formatter(unit: unit).list(numbers, unit)
-        } },
-        "qtyproduct": .list { $0.siunitx($1) { command in
-            let numbers = try command.next(), unit = try command.next()
-            return try command.formatter(unit: unit).product(numbers, unit)
-        } },
-        "qtyrange": .list { $0.siunitx($1) { command in
+        }
+        let quantityRange = command { command in
             let start = try command.next(), end = try command.next(), unit = try command.next()
             return try command.formatter(unit: unit).range(start, end, unit)
-        } },
-        "complexnum": .list { $0.siunitx($1) { try $0.formatter().complexNumber($0.next()) } },
-        "complexqty": .list { $0.siunitx($1) { command in
-            let number = try command.next(), unit = try command.next()
-            return try command.formatter(unit: unit).complexNumber(number, unit)
-        } },
-    ])
+        }
+        return [
+            "num": command { try $0.formatter().number($0.next()) },
+            "unit": unit,
+            "qty": command { command in
+                let number = try command.next(), unit = try command.next()
+                return try command.formatter(unit: unit).quantity(number, unit)
+            },
+            "ang": command { command in
+                let formatter = try command.formatter()
+                return try formatter.sexagesimal(command.next(), formatter.options.angle)
+            },
+            "duration": command { command in
+                let formatter = try command.formatter()
+                return try formatter.sexagesimal(command.next(), formatter.options.duration)
+            },
+            "numlist": command { try $0.formatter().list($0.next()) },
+            "numproduct": command { try $0.formatter().product($0.next()) },
+            "numrange": command { try $0.formatter().range($0.next(), $0.next()) },
+            "qtylist": quantityList,
+            "qtyproduct": command { command in
+                let numbers = try command.next(), unit = try command.next()
+                return try command.formatter(unit: unit).product(numbers, unit)
+            },
+            "qtyrange": quantityRange,
+            "complexnum": command { try $0.formatter().complexNumber($0.next()) },
+            "complexqty": command { command in
+                let number = try command.next(), unit = try command.next()
+                return try command.formatter(unit: unit).complexNumber(number, unit)
+            },
+
+            // The commands of version 2
+            "si": unit,
+            "SI": command { command in
+                let number = try command.next(), unitInFront = try command.nextOption(), unit = try command.next()
+                let formatter = try command.formatter(unit: unit)
+                return try formatter.unit(unitInFront ?? "") + formatter.quantity(number, unit)
+            },
+            "SIlist": quantityList,
+            "SIrange": quantityRange,
+
+            // Settings
+            "sisetup": command {
+                try $0.state.options.set($0.next())
+                return []
+            },
+            "DeclareSIUnit": command {
+                try $0.state.units.declareUnit($0.nextName(), $0.next(), options: $0.options)
+                return []
+            },
+            "DeclareSIPrefix": command {
+                try $0.state.units.declarePrefix($0.nextName(), $0.next(), power: $0.nextInteger())
+                return []
+            },
+            // The power of a binary prefix is only used in text
+            "DeclareBinaryPrefix": command {
+                try $0.state.units.declarePrefix($0.nextName(), $0.next(), power: nil)
+                _ = try $0.next()
+                return []
+            },
+            "DeclareSIPower": command {
+                let before = try $0.nextName(), after = try $0.nextName(), power = try $0.next()
+                $0.state.units.declarePower(before, power, isBefore: true)
+                $0.state.units.declarePower(after, power, isBefore: false)
+                return []
+            },
+            "DeclareSIPrePower": command {
+                try $0.state.units.declarePower($0.nextName(), $0.next(), isBefore: true)
+                return []
+            },
+            "DeclareSIPostPower": command {
+                try $0.state.units.declarePower($0.nextName(), $0.next(), isBefore: false)
+                return []
+            },
+            "DeclareSIQualifier": command {
+                try $0.state.units.declareQualifier($0.nextName(), $0.next())
+                return []
+            },
+        ]
+    }
+}
+
+/// What the settings of a formula change.
+struct MTSiunitxState {
+    var options = MTSiunitxOptions()
+    var units = MTSiunitxUnitTable()
+}
+
+extension MTSiunitxState {
+
+    fileprivate init(preamble: String) throws {
+        let tables = MTCommandTables(packages: [.siunitx], added: MTCommandTables.AddedSymbols())
+        var builder = MTMathListBuilder(string: preamble, tables: tables)
+        let list = builder.buildInternal(false)
+        if builder.hasCharacters { builder.setError(.mismatchBraces, message: "Mismatched braces") }
+        if let error = builder.error { throw MTSiunitxError("Invalid preamble of siunitx: \(error.localizedDescription)") }
+        guard list?.atoms.isEmpty ?? true else {
+            throw MTSiunitxError("Invalid preamble of siunitx: only \\sisetup and commands that declare something can be in it")
+        }
+        self = builder.packageState[MTPackage.siunitx.name] as? MTSiunitxState ?? MTSiunitxState()
+    }
 }
 
 /// A command with its options and arguments, which are read one after the other.
@@ -60,11 +150,13 @@ private struct MTSiunitxCommand {
 
     let name: String
     var builder: MTMathListBuilder
-    private var options = ""
+    var state: MTSiunitxState
+    private(set) var options = ""
 
-    init(_ name: String, _ builder: MTMathListBuilder) throws {
+    init(_ name: String, _ builder: MTMathListBuilder, _ state: MTSiunitxState) throws {
         self.name = name
         self.builder = builder
+        self.state = state
         self.options = try self.nextOption() ?? ""
     }
 
@@ -81,10 +173,28 @@ private struct MTSiunitxCommand {
         return text
     }
 
+    /// The name of the command in the next argument, which can also be without braces.
+    mutating func nextName() throws -> String {
+        if builder.nextIs("\\") {
+            _ = builder.getNextCharacter()
+            let name = builder.readCommand()
+            if !name.isEmpty { return name }
+        } else if case .command(let name)? = MTSiunitxUnitReader.tokens(in: try self.next()).first {
+            return name
+        }
+        throw MTSiunitxError("Missing command after \\\(name)")
+    }
+
+    mutating func nextInteger() throws -> Int {
+        let text = try self.next().trimmingCharacters(in: .whitespaces)
+        guard let value = Int(text) else { throw MTSiunitxError("'\(text)' is not an integer in \\\(name)") }
+        return value
+    }
+
     /// Writes what the command stands for. The options of the unit come first here, but they apply again where a unit
     /// or a single quantity is written. As in the package, those of the command only win for several numbers together.
     func formatter(unit: String = "") throws -> MTSiunitxFormatter {
-        var formatter = try MTSiunitxFormatter(tables: builder.tables, mathMode: builder.mathMode).applyingOptions(of: unit)
+        var formatter = try MTSiunitxFormatter(options: state.options, units: state.units, builder: builder).applyingOptions(of: unit)
         try formatter.options.set(options)
         return formatter
     }
@@ -95,12 +205,16 @@ extension MTMathListBuilder {
     /// The error that has stopped the parser, for passing it on.
     fileprivate var siunitxError: MTSiunitxError { MTSiunitxError(self.error?.localizedDescription ?? "") }
 
-    /// Runs a command. Reports what goes wrong as the error of the formula.
-    fileprivate mutating func siunitx(_ name: String, _ body: (inout MTSiunitxCommand) throws -> [MTMathAtom]) -> MTMathList? {
+    /// Runs a command, starting with the given state if the formula has not changed it. Reports what goes wrong as the
+    /// error of the formula.
+    fileprivate mutating func siunitx(_ name: String, _ state: Result<MTSiunitxState, Error>,
+                                      _ body: (inout MTSiunitxCommand) throws -> [MTMathAtom]) -> MTMathList? {
+        let key = MTPackage.siunitx.name
         do {
-            var command = try MTSiunitxCommand(name, self)
+            var command = try MTSiunitxCommand(name, self, self.packageState[key] as? MTSiunitxState ?? state.get())
             let atoms = try body(&command)
             self.currentCharIndex = command.builder.currentCharIndex
+            self.packageState[key] = command.state
             return MTMathList(atoms: atoms)
         } catch {
             self.setError((error as? MTSiunitxError)?.message ?? error.localizedDescription)
@@ -114,11 +228,10 @@ extension MTMathListBuilder {
 /// Writes numbers, units and quantities as atoms.
 struct MTSiunitxFormatter {
 
-    var options = MTSiunitxOptions()
-    var units = MTSiunitxUnitTable()
-    /// What the commands inside options and unparsed arguments mean.
-    let tables: MTCommandTables
-    let mathMode: MTMathListBuilder.MathMode
+    var options: MTSiunitxOptions
+    let units: MTSiunitxUnitTable
+    /// The formula with the command, whose settings apply to options and unparsed arguments as well.
+    let builder: MTMathListBuilder
 
     /// With the options that the only unit in the text has, if it has some.
     func applyingOptions(of unit: String) throws -> MTSiunitxFormatter {
@@ -251,8 +364,10 @@ struct MTSiunitxFormatter {
     /// Parses a part of the formula.
     func math(_ text: String) throws -> [MTMathAtom] {
         if text.isEmpty { return [] }
-        var builder = MTMathListBuilder(string: try Self.supported(Self.withPlainExponents(text)), tables: tables)
-        builder.mathMode = mathMode
+        var builder = MTMathListBuilder(string: try Self.supported(Self.withPlainExponents(text)), tables: self.builder.tables)
+        builder.mathMode = self.builder.mathMode
+        builder.packageState = self.builder.packageState
+        builder.packageState[MTPackage.siunitx.name] = MTSiunitxState(options: options, units: units)
         let list = builder.buildInternal(false)
         if builder.hasCharacters { builder.setError(.mismatchBraces, message: "Mismatched braces: \(text)") }
         if builder.error != nil { throw builder.siunitxError }
