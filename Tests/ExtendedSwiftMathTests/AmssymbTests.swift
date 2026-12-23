@@ -69,6 +69,16 @@ final class AmssymbTests: XCTestCase {
         }
     }
 
+    /// Both pairs used to share a code point, so a negated slanted inequality was drawn and written as another relation.
+    func testNegatedSlantedInequalitiesAreTheirOwnSymbols() throws {
+        for (slanted, other) in [("nleqslant", "lneq"), ("ngeqslant", "gneq")] {
+            for name in [slanted, other] {
+                let list = MTMathListBuilder.build(fromString: "\\\(name)")
+                XCTAssertEqual(MTMathListBuilder.mathListToString(list), "\\\(name) ")
+            }
+        }
+    }
+
     func testEverySymbolIsDrawn() throws {
         for mathFont in [MathFont.latinModernFont, .firaFont, .xitsFont] {
             let font = MTFontManager.fontManager.font(withName: mathFont.rawValue, size: 20)

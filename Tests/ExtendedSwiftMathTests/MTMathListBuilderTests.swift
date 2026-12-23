@@ -3250,8 +3250,8 @@ final class MTMathListBuilderTests: XCTestCase {
             ("ngtr", "\u{226F}"),       // ≯
             ("nleq", "\u{2270}"),       // ≰
             ("ngeq", "\u{2271}"),       // ≱
-            ("nleqslant", "\u{2A87}"),  // ⪇
-            ("ngeqslant", "\u{2A88}"),  // ⪈
+            ("nleqslant", "\u{2A7D}\u{0338}"),  // ⩽̸
+            ("ngeqslant", "\u{2A7E}\u{0338}"),  // ⩾̸
             ("lneq", "\u{2A87}"),       // ⪇
             ("gneq", "\u{2A88}"),       // ⪈
             ("lneqq", "\u{2268}"),      // ≨
