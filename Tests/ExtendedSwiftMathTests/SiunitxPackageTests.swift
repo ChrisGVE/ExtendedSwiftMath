@@ -536,4 +536,261 @@ final class SiunitxPackageTests: XCTestCase {
         XCTAssertEqual(self.error(#"\num[group-separator=\num{12345}]{12345}"#),
                        #"\num cannot be part of an option or a unit of siunitx"#)
     }
+
+    // MARK: - Units
+
+    /// Each unit gets its prefix and power, and `\per` only applies to the next unit.
+    func testUnits() {
+        check([
+            (#"\unit{\kilo\gram\metre\per\square\second}"#, #"\mathrm{kg}\, \mathrm{m}\, \mathrm{s}^{-2}"#),
+            (#"\unit{\gram\per\cubic\centi\metre}"#, #"\mathrm{g}\, \mathrm{cm}^{-3}"#),
+            (#"\unit{\square\volt\cubic\lumen\per\farad}"#, #"\mathrm{V}^{2}\, \mathrm{lm}^{3}\, \mathrm{F}^{-1}"#),
+            (#"\unit{\metre\squared\per\gray\cubic\lux}"#, #"\mathrm{m}^{2}\, \mathrm{Gy}^{-1}\, \mathrm{lx}^{3}"#),
+            (#"\unit{\henry\second}"#, #"\mathrm{H}\, \mathrm{s}"#),
+            (#"\unit{\metre}"#, #"\mathrm{m}"#),
+            (#"\unit{\kilogram}"#, #"\mathrm{kg}"#),
+            (#"\unit{\per\second}"#, #"\mathrm{s}^{-1}"#),
+            (#"\unit{\metre\tothe{1}}"#, #"\mathrm{m}^{1}"#),
+            (#"\unit{\metre\raiseto{4.5}\second}"#, #"\mathrm{m}\, \mathrm{s}^{4.5}"#),
+            (#"\unit{\raiseto{4.5}\metre\second}"#, #"\mathrm{m}^{4.5}\, \mathrm{s}"#),
+            (#"\unit{\metre\tothe{n}}"#, #"\mathrm{m}^{n}"#),
+            (#"\unit{\metre\tothe{-2}}"#, #"\mathrm{m}^{-2}"#),
+            (#"\unit{\per\metre\tothe{-2}}"#, #"\mathrm{m}^{2}"#),
+            (#"\unit{\per\metre\tothe{-1}}"#, #"\mathrm{m}"#),
+            (#"\unit{\per\metre\tothe{0.5}}"#, #"\mathrm{m}^{-0.5}"#),
+            (#"\unit{\per\kWh}"#, #"\mathrm{kW}^{-1}\, \mathrm{h}"#),
+            (#"\unit{\square\kWh}"#, #"\mathrm{kW}^{2}\, \mathrm{h}"#),
+            (#"\unit{\kWh}"#, #"\mathrm{kWh}"#),
+            (#"\unit{\kWh\metre}"#, #"\mathrm{kW}\, \mathrm{h}\, \mathrm{m}"#),
+            (#"\unit{\square\decibel}"#, #"\mathrm{dB}^{2}"#),
+            (#"\unit{}"#, ""),
+            (#"\unit{ \metre }"#, #"\mathrm{m}"#),
+            (#"x\unit{\metre}^2"#, #"x\mathrm{m}^{2}"#),
+            (#"\unit{\metre}^2"#, #"\mathrm{m}^{2}"#),
+        ])
+    }
+
+    func testAllUnits() {
+        check([
+            (#"\unit{\ampere\candela\kelvin\kilogram\metre\meter\mole\second}"#,
+             #"\mathrm{A}\, \mathrm{cd}\, \mathrm{K}\, \mathrm{kg}\, \mathrm{m}\, \mathrm{m}\, \mathrm{mol}\, \mathrm{s}"#),
+            (#"\unit{\becquerel\degreeCelsius\coulomb\farad\gray\hertz\henry\joule\lumen\katal\lux}"#,
+             #"\mathrm{Bq}\, \mathrm{\degree C}\, \mathrm{C}\, \mathrm{F}\, \mathrm{Gy}\, \mathrm{Hz}\, \mathrm{H}\, \mathrm{J}\, \mathrm{lm}\, \mathrm{kat}\, \mathrm{lx}"#),
+            (#"\unit{\newton\ohm\pascal\radian\siemens\sievert\steradian\tesla\volt\watt\weber}"#,
+             #"\mathrm{N}\, \mathrm{\Omega }\, \mathrm{Pa}\, \mathrm{rad}\, \mathrm{S}\, \mathrm{Sv}\, \mathrm{sr}\, \mathrm{T}\, \mathrm{V}\, \mathrm{W}\, \mathrm{Wb}"#),
+            (#"\unit{\astronomicalunit\bel\decibel\dalton\day\electronvolt\hectare\hour\litre\liter\minute\neper\tonne}"#,
+             #"\mathrm{au}\, \mathrm{B}\, \mathrm{dB}\, \mathrm{Da}\, \mathrm{d}\, \mathrm{eV}\, \mathrm{ha}\, \mathrm{h}\, \mathrm{L}\, \mathrm{L}\, \mathrm{min}\, \mathrm{Np}\, \mathrm{t}"#),
+            (#"\unit{\arcminute}"#, #"{}^{\mathrm{\prime }}"#),
+            (#"\unit{\arcsecond}"#, #"{}^{\mathrm{\prime \prime }}"#),
+            (#"\unit{\degree}"#, #"\mathrm{\degree }"#),
+            (#"\unit{\percent}"#, #"\mathrm{\% }"#),
+            (#"\unit{\degreeCelsius}"#, #"\mathrm{\degree C}"#),
+            (#"\unit{\celsius}"#, #"\mathrm{\degree C}"#),
+            (#"\unit{\atomicmassunit\bar\barn\knot\mmHg\nauticalmile}"#,
+             #"\mathrm{u}\, \mathrm{bar}\, \mathrm{b}\, \mathrm{kn}\, \mathrm{mmHg}\, \mathrm{M}"#),
+            (#"\unit{\bohr\clight\electronmass\elementarycharge\hartree}"#,
+             #"\mathit{a}_{\mathrm{0}}\, \mathit{c}_{\mathrm{0}}\, \mathit{m}_{\mathrm{e}}\, \mathit{e}\, \mathit{E}_{\mathrm{h}}"#),
+            (#"\unit{\planckbar}"#, #"\mathrm{\hbar }"#),
+            (#"\unit{\angstrom}"#, #"\mathrm{\angstrom }"#),
+            (#"\unit{\kibi\byte\mebi\bit\gibi\bit\tebi\bit\pebi\bit\exbi\bit\zebi\bit\yobi\bit}"#,
+             #"\mathrm{KiB}\, \mathrm{Mibit}\, \mathrm{Gibit}\, \mathrm{Tibit}\, \mathrm{Pibit}\, \mathrm{Eibit}\, \mathrm{Zibit}\, \mathrm{Yibit}"#),
+            (#"\unit{\quecto\metre\ronto\metre\yocto\metre\zepto\metre\atto\metre\femto\metre\pico\metre\nano\metre\micro\metre\milli\metre\centi\metre\deci\metre}"#,
+             #"\mathrm{qm}\, \mathrm{rm}\, \mathrm{ym}\, \mathrm{zm}\, \mathrm{am}\, \mathrm{fm}\, \mathrm{pm}\, \mathrm{nm}\, \mathrm{\mu m}\, \mathrm{mm}\, \mathrm{cm}\, \mathrm{dm}"#),
+            (#"\unit{\deca\metre\deka\metre\hecto\metre\kilo\metre\mega\metre\giga\metre\tera\metre\peta\metre\exa\metre\zetta\metre\yotta\metre\ronna\metre\quetta\metre}"#,
+             #"\mathrm{dam}\, \mathrm{dam}\, \mathrm{hm}\, \mathrm{km}\, \mathrm{Mm}\, \mathrm{Gm}\, \mathrm{Tm}\, \mathrm{Pm}\, \mathrm{Em}\, \mathrm{Zm}\, \mathrm{Ym}\, \mathrm{Rm}\, \mathrm{Qm}"#),
+        ])
+    }
+
+    /// The package knows short names of units with common prefixes.
+    func testAbbreviations() {
+        check([
+            (#"\unit{\A\pA\nA\uA\mA\kA\Hz\mHz\kHz\MHz\GHz\THz\mol\fmol\pmol\nmol\umol\mmol\kmol}"#,
+             #"\mathrm{A}\, \mathrm{pA}\, \mathrm{nA}\, \mathrm{\mu A}\, \mathrm{mA}\, \mathrm{kA}\, \mathrm{Hz}\, \mathrm{mHz}\, \mathrm{kHz}\, \mathrm{MHz}\, \mathrm{GHz}\, \mathrm{THz}\, \mathrm{mol}\, \mathrm{fmol}\, \mathrm{pmol}\, \mathrm{nmol}\, \mathrm{\mu mol}\, \mathrm{mmol}\, \mathrm{kmol}"#),
+            (#"\unit{\V\pV\nV\uV\mV\kV\hl\l\ml\ul\hL\L\mL\uL\fg\pg\ng\ug\mg\g\kg}"#,
+             #"\mathrm{V}\, \mathrm{pV}\, \mathrm{nV}\, \mathrm{\mu V}\, \mathrm{mV}\, \mathrm{kV}\, \mathrm{hL}\, \mathrm{L}\, \mathrm{mL}\, \mathrm{\mu L}\, \mathrm{hL}\, \mathrm{L}\, \mathrm{mL}\, \mathrm{\mu L}\, \mathrm{fg}\, \mathrm{pg}\, \mathrm{ng}\, \mathrm{\mu g}\, \mathrm{mg}\, \mathrm{g}\, \mathrm{kg}"#),
+            (#"\unit{\W\nW\uW\mW\kW\MW\GW\J\uJ\mJ\kJ\eV\meV\keV\MeV\GeV\TeV\m\pm\nm\um\mm\cm\dm\km}"#,
+             #"\mathrm{W}\, \mathrm{nW}\, \mathrm{\mu W}\, \mathrm{mW}\, \mathrm{kW}\, \mathrm{MW}\, \mathrm{GW}\, \mathrm{J}\, \mathrm{\mu J}\, \mathrm{mJ}\, \mathrm{kJ}\, \mathrm{eV}\, \mathrm{meV}\, \mathrm{keV}\, \mathrm{MeV}\, \mathrm{GeV}\, \mathrm{TeV}\, \mathrm{m}\, \mathrm{pm}\, \mathrm{nm}\, \mathrm{\mu m}\, \mathrm{mm}\, \mathrm{cm}\, \mathrm{dm}\, \mathrm{km}"#),
+            (#"\unit{\K\dB\F\fF\pF\nF\uF\mF\H\fH\pH\nH\uH\mH\C\nC\uC\mC\T\uT\mT\N\mN\kN\MN}"#,
+             #"\mathrm{K}\, \mathrm{dB}\, \mathrm{F}\, \mathrm{fF}\, \mathrm{pF}\, \mathrm{nF}\, \mathrm{\mu F}\, \mathrm{mF}\, \mathrm{H}\, \mathrm{fH}\, \mathrm{pH}\, \mathrm{nH}\, \mathrm{\mu H}\, \mathrm{mH}\, \mathrm{C}\, \mathrm{nC}\, \mathrm{\mu C}\, \mathrm{mC}\, \mathrm{T}\, \mathrm{\mu T}\, \mathrm{mT}\, \mathrm{N}\, \mathrm{mN}\, \mathrm{kN}\, \mathrm{MN}"#),
+            (#"\unit{\Pa\kPa\MPa\GPa\mohm\kohm\Mohm\s\as\fs\ps\ns\us\ms}"#,
+             #"\mathrm{Pa}\, \mathrm{kPa}\, \mathrm{MPa}\, \mathrm{GPa}\, \mathrm{m\Omega }\, \mathrm{k\Omega }\, \mathrm{M\Omega }\, \mathrm{s}\, \mathrm{as}\, \mathrm{fs}\, \mathrm{ps}\, \mathrm{ns}\, \mathrm{\mu s}\, \mathrm{ms}"#),
+        ])
+    }
+
+    func testPerModes() {
+        check([
+            (#"\unit[per-mode=fraction]{\joule\per\mole\per\kelvin}"#, #"\frac{\mathrm{J}}{\mathrm{mol}\, \mathrm{K}}"#),
+            (#"\unit[per-mode=fraction]{\per\second}"#, #"\frac{1}{\mathrm{s}}"#),
+            (#"\unit[per-mode=fraction]{\metre\squared}"#, #"\mathrm{m}^{2}"#),
+            (#"\unit[per-mode=power-positive-first]{\ampere\per\mole\second}"#, #"\mathrm{A}\, \mathrm{s}\, \mathrm{mol}^{-1}"#),
+            (#"\unit[per-mode=power-positive-first]{\per\mole}"#, #"\mathrm{mol}^{-1}"#),
+            (#"\unit[per-mode=symbol]{\joule\per\mole\per\kelvin}"#, #"\mathrm{J}/(\mathrm{mol}\, \mathrm{K})"#),
+            (#"\unit[per-mode=symbol]{\joule\per\mole}"#, #"\mathrm{J}/\mathrm{mol}"#),
+            (#"\unit[per-mode=symbol]{\metre\squared\per\second}"#, #"\mathrm{m}^{2}\! /\mathrm{s}"#),
+            (#"\unit[per-mode=symbol]{\metre\per\second\squared}"#, #"\mathrm{m}/\mathrm{s}^{2}"#),
+            (#"\unit[per-mode=symbol]{\per\second}"#, #"1/\mathrm{s}"#),
+            (#"\unit[per-mode=symbol,bracket-unit-denominator=false]{\joule\per\mole\per\kelvin}"#,
+             #"\mathrm{J}/\mathrm{mol}\, \mathrm{K}"#),
+            (#"\unit[per-mode=symbol,per-symbol=\ \text{per}\ ]{\joule\per\mole}"#, #"\mathrm{J}\  \mathrm{per}\  \mathrm{mol}"#),
+            (#"\unit[per-mode=symbol,per-symbol-script-correction=]{\metre\squared\per\second}"#, #"\mathrm{m}^{2}/\mathrm{s}"#),
+            (#"\unit[per-mode=repeated-symbol]{\joule\per\mole\per\kelvin}"#, #"\mathrm{J}/\mathrm{mol}/\mathrm{K}"#),
+            (#"\unit[per-mode=repeated-symbol]{\per\mole\per\kelvin}"#, #"1/\mathrm{mol}/\mathrm{K}"#),
+            (#"\unit[per-mode=repeated-symbol]{\per\mole\kelvin}"#, #"1/\mathrm{mol}\, \mathrm{K}"#),
+            (#"\unit[per-mode=single-symbol]{\per\metre}"#, #"\mathrm{m}^{-1}"#),
+            (#"\unit[per-mode=single-symbol]{\metre\per\second}"#, #"\mathrm{m}/\mathrm{s}"#),
+            (#"\unit[per-mode=single-symbol]{\joule\per\mole\per\kelvin}"#, #"\mathrm{J}\, \mathrm{mol}^{-1}\, \mathrm{K}^{-1}"#),
+            (#"\unit[per-mode=single-symbol]{\joule\per\mole\per\kelvin\per\second}"#,
+             #"\mathrm{J}/(\mathrm{mol}\, \mathrm{K}\, \mathrm{s})"#),
+            (#"\unit[per-mode=reciprocal]{\metre\per\second}"#, #"\mathrm{m}\, \mathrm{s}^{-1}"#),
+            (#"\unit[per-mode=symbol]{\metre\tothe{-2}}"#, #"1/\mathrm{m}^{2}"#),
+            (#"\unit[sticky-per]{\pascal\per\gray\henry}"#, #"\mathrm{Pa}\, \mathrm{Gy}^{-1}\, \mathrm{H}^{-1}"#),
+            (#"\unit[sticky-per=false]{\pascal\per\gray\henry}"#, #"\mathrm{Pa}\, \mathrm{Gy}^{-1}\, \mathrm{H}"#),
+            (#"\unit[inter-unit-product=\ensuremath{{}\cdot{}}]{\farad\squared\lumen\candela}"#,
+             #"\mathrm{F}^{2}{}\cdot {}\mathrm{lm}{}\cdot {}\mathrm{cd}"#),
+            (#"\unit[inter-unit-product=\cdot]{\kg\metre\per\second}"#, #"\mathrm{kg}\cdot \mathrm{m}\cdot \mathrm{s}^{-1}"#),
+            (#"\unit[power-half-as-sqrt]{\volt\tothe{0.5}}"#, #"\sqrt{\mathrm{V}}"#),
+            (#"\unit[power-half-as-sqrt]{\nano\volt\per\hertz\tothe{0.5}}"#, #"\mathrm{nV}\, \mathrm{Hz}^{-0.5}"#),
+            (#"\unit[power-half-as-sqrt,per-mode=symbol]{\nano\volt\per\hertz\tothe{0.5}}"#, #"\mathrm{nV}/\sqrt{\mathrm{Hz}}"#),
+            (#"\unit[output-decimal-marker={,}]{\metre\tothe{1.5}}"#, #"\mathrm{m}^{1{,}5}"#),
+        ])
+    }
+
+    /// The brackets in the mode `phrase` follow the manual of version 3.6. Version 3.4 leaves them out.
+    func testQualifiers() {
+        check([
+            (#"\unit{\kilogram\of{pol}\squared\per\mole\of{cat}\per\hour}"#,
+             #"\mathrm{kg}^{2}_{\mathrm{pol}}\, \mathrm{mol}^{-1}_{\mathrm{cat}}\, \mathrm{h}^{-1}"#),
+            (#"\unit[qualifier-mode=bracket]{\kilogram\of{pol}\squared\per\mole\of{cat}\per\hour}"#,
+             #"\mathrm{kg}(\mathrm{pol})^{2}\, \mathrm{mol}(\mathrm{cat})^{-1}\, \mathrm{h}^{-1}"#),
+            (#"\unit[qualifier-mode=combine]{\deci\bel\of{i}}"#, #"\mathrm{dBi}"#),
+            (#"\unit[qualifier-mode=phrase,qualifier-phrase=\ \text{of}\ ]{\kilogram\of{pol}\squared\per\mole\of{cat}\per\hour}"#,
+             #"(\mathrm{kg}\  \mathrm{of}\  \mathrm{pol})^{2}\, (\mathrm{mol}\  \mathrm{of}\  \mathrm{cat})^{-1}\, \mathrm{h}^{-1}"#),
+            (#"\unit[qualifier-mode=phrase,qualifier-phrase=\ ]{\kilogram\of{pol}}"#, #"\mathrm{kg}\  \mathrm{pol}"#),
+            (#"\unit[per-mode=symbol]{\metre\of{x}\per\second}"#, #"\mathrm{m}_{\mathrm{x}}/\mathrm{s}"#),
+            (#"\unit[per-mode=symbol]{\metre\of{x}\squared\per\second}"#, #"\mathrm{m}^{2}_{\mathrm{x}}\! /\mathrm{s}"#),
+        ])
+    }
+
+    /// Units can also be written with characters, alone or together with commands.
+    func testLiteralUnits() {
+        check([
+            (#"\unit{kg.m.s^{-2}}"#, #"\mathrm{kg}\, \mathrm{m}\, \mathrm{s}^{-2}"#),
+            (#"\unit{g_{polymer}~mol_{cat}.s^{-1}}"#,
+             #"\mathrm{g}_{\mathrm{polymer}}\, \mathrm{mol}_{\mathrm{cat}}\, \mathrm{s}^{-1}"#),
+            (#"\unit{m/s}"#, #"\mathrm{m}/\mathrm{s}"#),
+            (#"\unit{m/s/K}"#, #"\mathrm{m}/\mathrm{s}/\mathrm{K}"#),
+            (#"\unit{a.b/c.d}"#, #"\mathrm{a}\, \mathrm{b}/\mathrm{c}\, \mathrm{d}"#),
+            (#"\unit{\text{m}/s}"#, #"\mathrm{m}/\mathrm{s}"#),
+            (#"\unit{m^2}"#, #"\mathrm{m}^{2}"#),
+            (#"\unit{m.s^-1}"#, #"\mathrm{m}\, \mathrm{s}^{-}\mathrm{1}"#),
+            (#"\unit{m^2/s}"#, #"\mathrm{m}^{2}/\mathrm{s}"#),
+            (#"\unit{\metre x}"#, #"\mathrm{mx}"#),
+            (#"\unit{\metre^2}"#, #"\mathrm{m}^{2}"#),
+            (#"\unit{\kilo g}"#, #"\mathrm{kg}"#),
+            (#"\unit{k\metre/\second}"#, #"\mathrm{km}/\mathrm{s}"#),
+            (#"\unit{\metre\squared x}"#, #"\mathrm{m}^{2}\mathrm{x}"#),
+            (#"\unit{\square\metre x}"#, #"\mathrm{m}^{2}\mathrm{x}"#),
+            (#"\unit{x\per\second}"#, #"\mathrm{x}/\mathrm{s}"#),
+            (#"\unit{\per\metre x}"#, #"\mathrm{mx}"#),
+            (#"\unit{\metre\of{y}x}"#, #"\mathrm{m\  (y)x}"#),
+            (#"\unit{\raiseto{4}\metre x}"#, #"\mathrm{m}^{4}\mathrm{x}"#),
+            (#"\unit{\metre\tothe{3}x}"#, #"\mathrm{m}^{3}\mathrm{x}"#),
+            (#"\unit{\metre\pm}"#, #"\mathrm{m}\, \mathrm{pm}"#),
+            (#"\unit{\kWh/\hour}"#, #"\mathrm{kWh}/\mathrm{h}"#),
+            (#"\unit{\degree F}"#, #"\mathrm{\degree F}"#),
+            (#"\unit{\pm x}"#, #"\mathrm{pmx}"#),
+            (#"\unit{{\metre}}"#, #"\mathrm{m}"#),
+            (#"\unit{\mathrm{m}}"#, #"\mathrm{m}"#),
+            (#"\unit{m_a^2}"#, #"\mathrm{m}^{2}_{\mathrm{a}}"#),
+            (#"\unit{kg m}"#, #"\mathrm{kgm}"#),
+            (#"\unit{1/s}"#, #"\mathrm{1}/\mathrm{s}"#),
+            (#"\unit[inter-unit-product=\cdot]{kg.m}"#, #"\mathrm{kg}\cdot \mathrm{m}"#),
+            (#"\unit[parse-units=false]{\metre\per\second}"#, #"\mathrm{m}/\mathrm{s}"#),
+            (#"\unit{a_b/c}"#, #"\mathrm{a}_{\mathrm{b}}/\mathrm{c}"#),
+            (#"\unit{\square{x}}"#, #"\mathrm{x}^{2}"#),
+            (#"\unit{m..s}"#, #"\mathrm{m}\, \, \mathrm{s}"#),
+            (#"\unit{^2}"#, "{}^{2}"),
+            (#"\unit{µm}"#, #"\mathrm{\mu m}"#),
+            (#"\unit{\text{a b}}"#, #"\mathrm{a\  b}"#),
+            (#"\unit{\text{°C}}"#, #"\mathrm{\degree C}"#),
+            (#"\unit{\text{Å}}"#, #"\mathrm{\angstrom }"#),
+            (#"\unit{\text{\degree}}"#, #"\mathrm{\degree }"#),
+            (#"\unit{\ensuremath{\mu}m}"#, #"\mathrm{\mu m}"#),
+            (#"\unit{kg/m³}"#, #"\mathrm{kg}/\mathrm{m}^{3}"#),
+            (#"\unit{Å}"#, #"\mathrm{\angstrom }"#),
+            (#"\unit{Ω·m}"#, #"\mathrm{\Omega \cdot m}"#),
+            (#"\unit{\mu m}"#, #"\mathrm{\mu m}"#),
+            (#"\unit{\$/\kWh}"#, #"\mathrm{\$ }/\mathrm{kWh}"#),
+            (#"\unit{e^{-}}"#, #"\mathrm{e}^{-}"#),
+            (#"\unit{m^{\kilo}}"#, #"\mathrm{m}^{k}"#),
+            (#"\unit{\sqrt{\hertz}}"#, #"\mathrm{\sqrt{\mathrm{Hz}}}"#),
+            (#"\unit{\frac{\metre}{\second}}"#, #"\mathrm{\frac{\mathrm{m}}{\mathrm{s}}}"#),
+            (#"\unit{\micro m}"#, #"\mathrm{\mu m}"#),
+            (#"\unit{m²}"#, #"\mathrm{m}^{2}"#),
+            (#"\unit{s⁻¹}"#, #"\mathrm{s}^{-1}"#),
+            (#"\unit{\metre²}"#, #"\mathrm{m}^{2}"#),
+            (#"\unit{a~b}"#, #"\mathrm{a}\, \mathrm{b}"#),
+            (#"\unit{\text{m²}}"#, #"\mathrm{m}^{\mathrm{2}}"#),
+            (#"\unit{\mbox{m}}"#, #"\mathrm{m}"#),
+        ])
+    }
+
+    /// The package leaves out a slash without anything in front. It needs another package for `\cancel`.
+    func testUnusualUnits() {
+        check([
+            (#"\unit{/s}"#, #"\mathrm{s}"#),
+            (#"\unit{s/}"#, #"\mathrm{s}/"#),
+            (#"\unit{.s}"#, #"\mathrm{s}"#),
+            (#"\unit{s.}"#, #"\mathrm{s}\, "#),
+            (#"\unit{\cancel\metre\second}"#, #"\cancel{\mathrm{m}}\, \mathrm{s}"#),
+            (#"\unit{\cancel\metre\squared\per\metre}"#, #"\cancel{\mathrm{m}^{2}}\, \mathrm{m}^{-1}"#),
+            (#"\unit{\highlight{red}\metre\second}"#, #"\mathrm{m}\, \mathrm{s}"#),
+        ])
+    }
+
+    /// The same unit gives the same result in every style, so only the mode of the formula decides between the two options.
+    func testPerModeOfTheFormula() {
+        let unit = #"\unit[display-per-mode=fraction,inline-per-mode=symbol]{\metre\per\second}"#
+        check([
+            ("$$\(unit)$$", #"\frac{\mathrm{m}}{\mathrm{s}}"#),
+            ("$\(unit)$", #"\textstyle \mathrm{m}/\mathrm{s}"#),
+            (#"\unit[per-mode=symbol-or-fraction]{\metre\per\second}"#, #"\frac{\mathrm{m}}{\mathrm{s}}"#),
+        ])
+    }
+
+    /// Options of a unit apply if it is the only one. Those of the command are stronger.
+    func testOptionsOfUnits() {
+        check([
+            (#"\unit[inter-unit-product=\cdot]{\kWh}"#, #"\mathrm{kW}\cdot \mathrm{h}"#),
+            (#"\unit[per-mode=symbol]{\kWh}\unit{\metre\per\second}"#, #"\mathrm{kWhm}\, \mathrm{s}^{-1}"#),
+        ])
+    }
+
+    func testInvalidUnits() {
+        let errors = [
+            (#"\unit{\foo}"#, #"Invalid command \foo"#),
+            (#"\unit{\metre\per\foo}"#, #"Invalid command \foo"#),
+            (#"\unit{\per}"#, #"There is no unit after \per"#),
+            (#"\unit{\metre\per}"#, #"There is no unit after \per"#),
+            (#"\unit{\squared}"#, #"There is no unit in front of \squared"#),
+            (#"\unit{\tothe{2}\metre}"#, #"There is no unit in front of \tothe"#),
+            (#"\unit{\of{x}\metre}"#, #"There is no unit in front of \of"#),
+            (#"\unit{\metre\square}"#, "There is no unit after a power"),
+            (#"\unit{\kilo}"#, "There is no unit after the prefix k"),
+            (#"\unit{\per\per\metre}"#, #"A unit cannot have two parts like \per"#),
+            (#"\unit[sticky-per]{\metre\per\second\per\kelvin}"#, #"A unit cannot have two parts like \per"#),
+            (#"\unit{\square\metre\squared}"#, #"A unit cannot have two parts like \squared"#),
+            (#"\unit{\kilo\kilogram}"#, #"A unit cannot have two parts like \kilo"#),
+            (#"\unit{\metre\of{x}\of{y}}"#, #"A unit cannot have two parts like \of"#),
+            (#"\unit{\per\metre\tothe{n}}"#, "The power 'n' of a unit of siunitx is not a number"),
+            (#"\unit[forbid-literal-units]{m}"#, "The unit 'm' of siunitx is not made of commands"),
+            (#"\unit{m^}"#, "The unit 'm^' of siunitx ends with ^"),
+            (#"\unit{日}"#, #"The character '日' has to be inside \text"#),
+            (#"\unit{\tothe}"#, #"Missing { after \tothe"#),
+            (#"\unit{\metre x\raiseto}"#, #"Missing { after \raiseto"#),
+            (#"\unit{\unit{\metre}}"#, #"\unit cannot be part of an option or a unit of siunitx"#),
+            (#"\unit"#, #"Missing { after \unit"#),
+        ]
+        for (formula, message) in errors { XCTAssertEqual(self.error(formula), message, formula) }
+    }
 }
