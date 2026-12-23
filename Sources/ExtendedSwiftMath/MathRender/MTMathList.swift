@@ -226,7 +226,8 @@ public class MTMathAtom: NSObject {
     public override init() { }
     
     /// Factory function to create an atom with a given type and value.
-    /// - parameter type: The type of the atom to instantiate.
+    /// - parameter type: The type of the atom to instantiate. A type that has a class of its own, such as a fraction or
+    /// a table, needs that class: an atom made here has nothing but the nucleus, and is treated as an empty one.
     /// - parameter value: The value of the atoms nucleus. The value is ignored for fractions and radicals.
     public init(type:MTMathAtomType, value:String) {
         self.type = type
@@ -237,7 +238,7 @@ public class MTMathAtom: NSObject {
     public func copy() -> MTMathAtom {
         switch self.type {
             case .largeOperator:
-                return MTLargeOperator(self as? MTLargeOperator)
+                return (self as? MTLargeOperator).map { MTLargeOperator($0) } ?? MTLargeOperator(value: self.nucleus, limits: false)
             case .fraction:
                 return MTFraction(self as? MTFraction)
             case .radical:
@@ -273,7 +274,7 @@ public class MTMathAtom: NSObject {
             case .colorBox:
                 return MTMathColorbox(self as? MTMathColorbox)
             case .table:
-                return MTMathTable(self as! MTMathTable)
+                return (self as? MTMathTable).map { MTMathTable($0) } ?? MTMathTable()
             default:
                 return MTMathAtom(self)
         }
@@ -493,7 +494,7 @@ public class MTLargeOperator: MTMathAtom {
     init(_ op:MTLargeOperator?) {
         super.init(op)
         self.type = .largeOperator
-        self.limits = op!.limits
+        self.limits = op?.limits ?? false
     }
     
     public init(value: String, limits: Bool) {
@@ -558,7 +559,7 @@ public class MTInner: MTMathAtom {
         if self.leftBoundary != nil {
             string += "[\(self.leftBoundary!.nucleus)]"
         }
-        string += "{\(self.innerList!.description)}"
+        string += "{\(self.innerList?.description ?? "")}"
         if self.rightBoundary != nil {
             string += "[\(self.rightBoundary!.nucleus)]"
         }
@@ -593,7 +594,7 @@ public class MTOverLine: MTMathAtom {
     init(_ over: MTOverLine?) {
         super.init(over)
         self.type = .overline
-        self.innerList = MTMathList(over!.innerList)
+        self.innerList = MTMathList(over?.innerList)
     }
     
     public override init() {
@@ -994,7 +995,7 @@ public class MTMathStyle: MTMathAtom {
     init(_ style:MTMathStyle?) {
         super.init(style)
         self.type = .style
-        self.style = style!.style
+        self.style = style?.style ?? .display
     }
     
     public init(style:MTLineStyle) {
@@ -1026,7 +1027,7 @@ public class MTMathColor: MTMathAtom {
     }
     
     public override var string: String {
-        "\\color{\(self.colorString)}{\(self.innerList!.string)}"
+        "\\color{\(self.colorString)}{\(self.innerList?.string ?? "")}"
     }
     
     override func finalizeInPlace() {
@@ -1057,7 +1058,7 @@ public class MTMathTextColor: MTMathAtom {
     }
 
     public override var string: String {
-        "\\textcolor{\(self.colorString)}{\(self.innerList!.string)}"
+        "\\textcolor{\(self.colorString)}{\(self.innerList?.string ?? "")}"
     }
 
     override func finalizeInPlace() {
@@ -1088,7 +1089,7 @@ public class MTMathColorbox: MTMathAtom {
     }
     
     public override var string: String {
-        "\\colorbox{\(self.colorString)}{\(self.innerList!.string)}"
+        "\\colorbox{\(self.colorString)}{\(self.innerList?.string ?? "")}"
     }
     
     override func finalizeInPlace() {

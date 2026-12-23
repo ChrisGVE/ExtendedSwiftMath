@@ -409,10 +409,11 @@ class MTTypesetter {
 
     private static func makeLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat) -> MTMathListDisplay? {
         assert(font != nil)
+        let mathList = mathList ?? MTMathList() // an atom that an app has built can lack its content
         let preprocessedAtoms = self.preprocessMathList(mathList)
         let typesetter = MTTypesetter(withFont:font, style:style, cramped:cramped, spaced:spaced, maxWidth: maxWidth)
         typesetter.createDisplayAtoms(preprocessedAtoms)
-        let lastAtom = mathList!.atoms.last
+        let lastAtom = mathList.atoms.last
         let last = lastAtom?.indexRange ?? NSMakeRange(0, 0)
         let line = MTMathListDisplay(withDisplays: typesetter.displayAtoms, range: NSMakeRange(0, NSMaxRange(last)))
         return line
@@ -2748,7 +2749,7 @@ class MTTypesetter {
     
     func isSingleCharAccentee(_ accent:MTAccent?) -> Bool {
         guard let accent = accent else { return false }
-        if accent.innerList!.atoms.count != 1 {
+        if accent.innerList?.atoms.count != 1 {
             // Not a single char list.
             return false
         }
