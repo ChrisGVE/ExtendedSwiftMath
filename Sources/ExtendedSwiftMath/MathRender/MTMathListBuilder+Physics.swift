@@ -10,6 +10,8 @@ import Foundation
 public extension MTPackage {
 
     /// The LaTeX `physics` package: Dirac notation, absolute values, vectors and derivatives.
+    ///
+    /// Its `\qty`, for brackets that grow with the content, is not part of this one. `\qty` is the command of `siunitx`.
     static let physics = MTPackage(builtIn: "physics", commands: [
         "bra": bra, "ket": ket, "braket": braketCommand,
         "abs": absolute, "Abs": absolute, "abs*": absolute,

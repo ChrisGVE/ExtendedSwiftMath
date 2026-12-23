@@ -475,6 +475,7 @@ This is a list of formula types that the library currently supports:
 * Custom operators (`\operatorname`, `\operatorname*`)
 * Dirac notation (`\bra`, `\ket`, `\braket`)
 * Chemical formulas and reactions with `\ce`, and quantities with units with `\pu`, of the `mhchem` package (see [EXAMPLES.md](EXAMPLES.md#chemical-formulas))
+* Numbers, units, quantities, angles, lists and ranges of the `siunitx` package: `\num`, `\unit`, `\qty`, `\ang` (see [EXAMPLES.md](EXAMPLES.md#numbers-and-quantities))
 * Commands of the `physics` package: `\abs`, `\norm`, `\vb`, `\va`, `\vu`, `\dv`, `\pdv` (see [EXAMPLES.md](EXAMPLES.md#physics-package))
 * Brackets and derivatives of the `bropd` package: `\br`, `\od`, `\pd` (see [EXAMPLES.md](EXAMPLES.md#brackets-and-derivatives))
 * All symbols of the `amssymb` package (see [EXAMPLES.md](EXAMPLES.md#ams-symbols))
@@ -676,8 +677,8 @@ MTMathAtomFactory.add(latexSymbol: "lcm", value: MTMathAtomFactory.operatorWithN
 This creates an `\lcm` command that can be used in the LaTeX.
 
 ##### Packages
-Commands come in packages, as in LaTeX. `amssymb`, `physics`, `braket`, `bropd` and `mhchem` are loaded from the
-start. A package of your own can define symbols, other names for commands, accents, delimiters, and commands with
+Commands come in packages, as in LaTeX. `amssymb`, `physics`, `braket`, `bropd`, `mhchem` and `siunitx` are loaded
+from the start. A package of your own can define symbols, other names for commands, accents, delimiters, and commands with
 arguments:
 
 ```swift
@@ -709,6 +710,12 @@ again makes it the last one, and unloading it brings back what it had replaced:
 ```swift
 MTPackageRegistry.unload(.physics)
 MTPackageRegistry.loadedPackages = [.amssymb, sets]  // exactly these
+```
+
+The settings of `siunitx` that a LaTeX document has in its preamble go into a package that replaces the built-in one:
+
+```swift
+MTPackageRegistry.load(.siunitx(preamble: #"\sisetup{output-decimal-marker={,}} \DeclareSIUnit\foo{fo}"#))
 ```
 
 A symbol that was added with `MTMathAtomFactory.add(latexSymbol:value:)` always wins. The structure of a formula

@@ -207,6 +207,21 @@ delimiter height. Middle delimiters round-trip through serialization.
 
 ---
 
+## Packages
+
+The commands of the LaTeX packages `amssymb`, `physics`, `braket`, `bropd`, `mhchem` and `siunitx` are described in
+[EXAMPLES.md](EXAMPLES.md). These parts of `siunitx` are missing:
+
+- Tables: `S` columns and `\tablenum`
+- Units outside the argument for a unit (`free-standing-units`)
+- Calculations (`evaluate-expression`)
+- Conversion of complex numbers between the cartesian and the polar form (`complex-mode`)
+- Symbols over the decimal marker of an angle (`angle-symbol-over-decimal`)
+- Other characters for the parts of a number in the input, except for the decimal marker and the exponent
+- Quantities that a line break cannot split (`allow-quantity-breaks = false`, the default of the package)
+
+---
+
 ## Implementation Priority Recommendations
 
 All tracked features are implemented. No remaining items from this evaluation set.
@@ -250,4 +265,4 @@ parsed result directly (no feature is skipped).
 
 *Generated: 2025-10-01*
 *Baseline reference: iosMath v0.9.5 feature set*
-*Last Updated: 2026-05-31 - All 12 tracked features now implemented (\middle and spacing commands reconciled from stale ❌ to ✅)*
+*Last Updated: 2026-12-23 - Packages added. 2026-05-31 - All 12 tracked features now implemented (\middle and spacing commands reconciled from stale ❌ to ✅)*

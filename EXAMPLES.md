@@ -298,6 +298,38 @@ A formula breaks across lines like any other expression when `preferredMaxLayout
 | `kJ/mol`, `kJ//mol` | Quotients, with a slash or as a fraction |
 | `°C`, `^oC`, `\mu m`, `\Omega` | Symbols |
 
+## Numbers and Quantities
+```LaTeX
+\num{12345.678(9)e-3} \quad \unit{\kilo\gram\metre\per\square\second} \quad \qty{20}{\degreeCelsius}
+\ang{1;2;3} \quad \qtyrange{1}{5}{\metre} \quad \complexnum{1+2i}
+```
+
+These commands follow the LaTeX `siunitx` package. Its [manual](https://ctan.org/pkg/siunitx) describes them and their options:
+
+| Command | Result |
+| --- | --- |
+| `\num{1.23(4)e5}` | Number with digits in groups of three, an uncertainty and a power of ten |
+| `\unit{\kilo\metre\per\second}`, `\unit{km/s}` | Unit, with the names or the symbols |
+| `\qty{1.5}{\metre}` | Number and unit |
+| `\ang{12.3}`, `\ang{1;2;3}` | Angle in degrees, or in degrees, minutes and seconds |
+| `\duration{1;2;3}` | Time in hours, minutes and seconds |
+| `\numlist{1;2;3}`, `\qtylist{1;2;3}{\metre}` | List |
+| `\numproduct{2 x 3}`, `\qtyproduct{2 x 3}{\metre}` | Product |
+| `\numrange{1}{5}`, `\qtyrange{1}{5}{\metre}` | Range |
+| `\complexnum{1+2i}`, `\complexnum{1:30}`, `\complexqty{1+2i}{\ohm}` | Complex number, also with an angle |
+| `\si`, `\SI`, `\SIlist`, `\SIrange` | The commands of version 2 |
+
+Units and prefixes have a meaning only as the argument for a unit. Options change the result of one command, or of the rest of the formula:
+
+```LaTeX
+\num[round-mode=places, round-precision=2]{1.23456} \quad \qty[per-mode=symbol]{1}{\metre\per\second}
+\sisetup{output-decimal-marker={,}} \num{1.5} \quad \DeclareSIUnit\foo{fo} \qty{3}{\kilo\foo}
+```
+
+`\DeclareSIPrefix`, `\DeclareSIPower` and `\DeclareSIQualifier` declare the other parts of a unit. To have the settings in every formula, load the package with a [preamble](README.md#packages).
+
+Options for fonts, colors, text and tables have no effect. An option that is unknown, or that would change a number or a unit in a way that is not supported, is an error. When `preferredMaxLayoutWidth` is set, a line can break inside a quantity.
+
 ## Custom Operators
 ```LaTeX
 \operatorname{argmax}_{x \in \mathbb{R}} f(x) = \operatorname*{lim}_{n \to \infty} a_n
