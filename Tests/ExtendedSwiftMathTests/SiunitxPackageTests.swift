@@ -758,10 +758,10 @@ final class SiunitxPackageTests: XCTestCase {
         ])
     }
 
-    /// Options of a unit apply if it is the only one. Those of the command are stronger.
+    /// Options of a unit apply if it is the only one. They are stronger than those of the command.
     func testOptionsOfUnits() {
         check([
-            (#"\unit[inter-unit-product=\cdot]{\kWh}"#, #"\mathrm{kW}\cdot \mathrm{h}"#),
+            (#"\unit[inter-unit-product=\cdot]{\kWh}"#, #"\mathrm{kWh}"#),
             (#"\unit[per-mode=symbol]{\kWh}\unit{\metre\per\second}"#, #"\mathrm{kWhm}\, \mathrm{s}^{-1}"#),
         ])
     }
@@ -792,5 +792,322 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\unit"#, #"Missing { after \unit"#),
         ]
         for (formula, message) in errors { XCTAssertEqual(self.error(formula), message, formula) }
+    }
+
+    // MARK: - Quantities and angles
+
+    func testQuantities() {
+        check([
+            (#"\qty{1.23}{\metre}"#, #"1.23\, \mathrm{m}"#),
+            (#"\qty{1.23(4)e5}{\metre\per\second}"#, #"1.23(4)\times 10^{5}\, \mathrm{m}\, \mathrm{s}^{-1}"#),
+            (#"\qty{<1}{\kg}"#, #"{<}1\, \mathrm{kg}"#),
+            (#"\qty{-5}{\degreeCelsius}"#, #"-5\, \mathrm{\degree C}"#),
+            (#"\qty{5}{}"#, "5"),
+            (#"\qty{}{\metre}"#, #"\mathrm{m}"#),
+            (#"\qty{}{}"#, ""),
+            (#"\qty{12345}{\metre\squared}^2"#, #"12\, 345\, \mathrm{m}^{2}{}^{2}"#),
+            (#"2\qty{1}{\metre}"#, #"21\, \mathrm{m}"#),
+            (#"\qty{1e3}{m/s}"#, #"1\times 10^{3}\, \mathrm{m}/\mathrm{s}"#),
+            (#"\qty[per-mode=symbol]{5}{\per\second}"#, #"5/\mathrm{s}"#),
+            (#"\qty[per-mode=fraction]{5}{\per\second}"#, #"5\, \frac{1}{\mathrm{s}}"#),
+            (#"\qty[per-mode=repeated-symbol]{5}{\per\second\per\metre}"#, #"5/\mathrm{s}/\mathrm{m}"#),
+            (#"\qty{5}{1/s}"#, #"5\, \mathrm{1}/\mathrm{s}"#),
+            (#"\qty[quantity-product={}]{5}{\metre}"#, #"5\mathrm{m}"#),
+            (#"\qty[quantity-product=\ ]{5}{\metre}"#, #"5\  \mathrm{m}"#),
+            (#"\qty[number-unit-product=~]{5}{\metre}"#, #"5\  \mathrm{m}"#),
+            (#"\qty[quantity-product=\cdot]{5}{\metre}"#, #"5\cdot \mathrm{m}"#),
+            (#"\qty[mode=text,round-mode=places]{2.67234}{\milli\volt}"#, #"2.67\, \mathrm{mV}"#),
+            (#"\qty[parse-numbers=false]{\sqrt{2}}{\metre}"#, #"\sqrt{2}\, \mathrm{m}"#),
+            (#"\qty[parse-numbers=false]{}{\metre}"#, #"\mathrm{m}"#),
+            (#"\qty{1}{'}"#, #"1\, {}^{\mathrm{\prime }}"#),
+            (#"\unit{''}"#, #"{}^{\mathrm{\prime \prime }}"#),
+            (#"\unit{m'}"#, #"\mathrm{m}^{\mathrm{\prime }}"#),
+            (#"\qty[sticky-per,per-mode=symbol]{1}{\per\second\metre}"#, #"1/(\mathrm{s}\, \mathrm{m})"#),
+        ])
+    }
+
+    func testUnitsOfAngles() {
+        check([
+            (#"\qty{5}{\degree}"#, #"5\mathrm{\degree }"#),
+            (#"\qty{5}{\arcminute}"#, #"5{}^{\mathrm{\prime }}"#),
+            (#"\qty{5}{\arcsecond}"#, #"5{}^{\mathrm{\prime \prime }}"#),
+            (#"\qty{5}{\percent}"#, #"5\, \mathrm{\% }"#),
+            (#"\qty{5}{\kWh}"#, #"5\, \mathrm{kWh}"#),
+            (#"\qty{5}{\degree\per\second}"#, #"5\, \mathrm{\degree }\, \mathrm{s}^{-1}"#),
+        ])
+    }
+
+    /// The space in front of a degree and the missing one inside `\kWh` are options of these units. The
+    /// manual says that the options of a command can change them, but the package does not do it.
+    func testOptionsOfTheOnlyUnit() {
+        check([
+            (#"\unit[inter-unit-product=\cdot]{\kilo\watt\hour}"#, #"\mathrm{kW}\cdot \mathrm{h}"#),
+            (#"\unit[inter-unit-product=\cdot]{\kWh\second}"#, #"\mathrm{kW}\cdot \mathrm{h}\cdot \mathrm{s}"#),
+            (#"\qty[inter-unit-product=\cdot]{5}{\kWh}"#, #"5\, \mathrm{kWh}"#),
+            (#"\qty[quantity-product=\quad]{1}{\degree}"#, #"1\mathrm{\degree }"#),
+            (#"\qty[quantity-product=\quad]{1}{\metre}"#, #"1\quad \mathrm{m}"#),
+            (#"\qty[quantity-product=\quad]{1}{\arcminute}"#, #"1{}^{\mathrm{\prime }}"#),
+            (#"\qty[quantity-product=\quad]{1}{\arcsecond}"#, #"1{}^{\mathrm{\prime \prime }}"#),
+            (#"\qty[quantity-product=\quad]{1}{\percent}"#, #"1\quad \mathrm{\% }"#),
+            (#"\qty[quantity-product=\quad]{1}{\degree\per\second}"#, #"1\quad \mathrm{\degree }\, \mathrm{s}^{-1}"#),
+            (#"\qty[prefix-mode=combine-exponent]{5e3}{\degree}"#, #"5\times 10^{3}\mathrm{\degree }"#),
+            (#"\qty[prefix-mode=combine-exponent]{5e3}{\percent}"#, #"5\times 10^{3}\, \mathrm{\% }"#),
+            (#"\qty[prefix-mode=combine-exponent]{5e3}{\degree\per\second}"#, #"5\, \mathrm{k\degree }\, \mathrm{s}^{-1}"#),
+        ])
+    }
+
+    func testUncertainQuantities() {
+        check([
+            (#"\qty{12.3(4)}{\kilo\gram}"#, #"12.3(4)\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty]{12.3(4)}{\kilo\gram}"#, #"(12.3\pm 0.4)\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty]{12.3(4)e6}{\kilo\gram}"#, #"(12.3\pm 0.4)\times 10^{6}\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty,separate-uncertainty-units=repeat]{12.3(4)}{\kilo\gram}"#,
+             #"12.3\, \mathrm{kg}\pm 0.4\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty,separate-uncertainty-units=repeat]{12.3(4)e6}{\kilo\gram}"#,
+             #"12.3\times 10^{6}\, \mathrm{kg}\pm 0.4\times 10^{6}\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty,separate-uncertainty-units=single]{12.3(4)}{\kilo\gram}"#, #"12.3\pm 0.4\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty,separate-uncertainty-units=single]{12.3(4)e6}{\kilo\gram}"#,
+             #"12.3\pm 0.4\times 10^{6}\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty]{<12.3(4)}{\kilo\gram}"#, #"{<}(12.3\pm 0.4)\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty]{12.3(4)}{}"#, #"(12.3\pm 0.4)"#),
+            (#"\qty[separate-uncertainty]{12.3(4)e5}{}"#, #"(12.3\pm 0.4)\times 10^{5}"#),
+            (#"\qty{12.3(4:5)}{\kilo\gram}"#, #"12.3{}^{+0.4}_{-0.5}\, \mathrm{kg}"#),
+            (#"\qty{12.3(4)(5)}{\kilo\gram}"#, #"(12.3\pm 0.4\pm 0.5)\, \mathrm{kg}"#),
+            (#"\qty{12.3(4:5)(6)}{\kilo\gram}"#, #"(12.3{}^{+0.4}_{-0.5}\pm 0.6)\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty,bracket-negative-numbers]{-12.3(4)}{\kilo\gram}"#, #"((12.3\pm 0.4))\, \mathrm{kg}"#),
+            (#"\qty[bracket-negative-numbers]{-12.3}{\kilo\gram}"#, #"(12.3)\, \mathrm{kg}"#),
+            (#"\qty[separate-uncertainty]{12.3(4)}{\degree}"#, #"(12.3\pm 0.4)\mathrm{\degree }"#),
+        ])
+    }
+
+    /// The power of ten becomes the prefix of the first unit.
+    func testCombiningExponents() {
+        check([
+            (#"\qty[prefix-mode=combine-exponent]{1.7e3}{\kilo\gram}"#, #"1.7\, \mathrm{Mg}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e4}{\milli\metre\squared\second}"#, #"1\, \mathrm{dm}^{2}\, \mathrm{s}"#),
+            (#"\qty[prefix-mode=combine-exponent]{4e3}{\per\milli\metre}"#, #"4\, \mathrm{\mu m}^{-1}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1.7e3}{\gram}"#, #"1.7\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1.7}{\kilo\gram}"#, #"1.7\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e-3}{\kilo\gram}"#, #"1\, \mathrm{g}"#),
+            (#"\qty[prefix-mode=combine-exponent,exponent-mode=engineering]{12345}{\metre}"#, #"12.345\, \mathrm{km}"#),
+            (#"\qty[prefix-mode=combine-exponent,exponent-mode=fixed,fixed-exponent=3]{1700}{\gram}"#, #"1.700\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e6}{\metre\squared}"#, #"1\, \mathrm{km}^{2}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1.2(3)e3}{\metre}"#, #"1.2(3)\, \mathrm{km}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e1}{\metre}"#, #"1\, \mathrm{dam}"#),
+            (#"\qty[exponent-to-prefix]{1700e3}{\g}"#, #"1700\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=combine-exponent]{17e30}{\metre}"#, #"17\, \mathrm{Qm}"#),
+            (#"\qty[prefix-mode=combine-exponent]{}{\metre}"#, #"\mathrm{m}"#),
+        ])
+    }
+
+    /// The prefixes become a power of ten.
+    func testExtractingPrefixes() {
+        check([
+            (#"\qty[prefix-mode=extract-exponent]{1.7}{\mega\gram}"#, #"1.7\times 10^{3}\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=extract-exponent,extract-mass-in-kilograms=false]{1.7}{\mega\gram}"#,
+             #"1.7\times 10^{6}\, \mathrm{g}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1.7}{\kilo\gram}"#, #"1.7\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1.7}{\gram}"#, #"1.7\times 10^{-3}\, \mathrm{kg}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1.7}{\metre\per\milli\second}"#,
+             #"1.7\times 10^{3}\, \mathrm{m}\, \mathrm{s}^{-1}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1.7e2}{\kilo\metre\squared}"#, #"1.7\times 10^{8}\, \mathrm{m}^{2}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1.7e-3}{\kilo\metre}"#, #"1.7\, \mathrm{m}"#),
+            (#"\qty[prefix-mode=extract-exponent,exponent-mode=fixed]{1.7}{\kilo\metre}"#, #"1700\, \mathrm{m}"#),
+            (#"\qty[prefix-mode=extract-exponent]{17}{\milli\volt\per\micro\second}"#,
+             #"17\times 10^{3}\, \mathrm{V}\, \mathrm{s}^{-1}"#),
+            (#"\qty[prefix-mode=extract-exponent]{0}{\kilo\metre}"#, #"0\times 10^{3}\, \mathrm{m}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1}{\milli\gram\per\kilo\gram}"#,
+             #"1\times 10^{-6}\, \mathrm{kg}\, \mathrm{kg}^{-1}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1.2(3)}{\kilo\metre}"#, #"1.2(3)\times 10^{3}\, \mathrm{m}"#),
+            (#"\qty[prefix-mode=extract-exponent]{5}{km}"#, #"5\, \mathrm{km}"#),
+            (#"\qty[prefix-mode=extract-exponent]{5}{\cm\cubed}"#, #"5\times 10^{-6}\, \mathrm{m}^{3}"#),
+            (#"\qty[prefix-mode=extract-exponent]{1e2}{\kibi\byte}"#, #"1\times 10^{2}\, \mathrm{KiB}"#),
+        ])
+    }
+
+    func testAngles() {
+        check([
+            (#"\ang{10}"#, #"10\mathrm{\degree }"#),
+            (#"\ang{12.3}"#, #"12.3\mathrm{\degree }"#),
+            (#"\ang{4,5}"#, #"4.5\mathrm{\degree }"#),
+            (#"\ang{1;2;3}"#, #"1\mathrm{\degree }2{}^{\mathrm{\prime }}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang{;;1}"#, #"1{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang{+10;;}"#, #"10\mathrm{\degree }"#),
+            (#"\ang{-0;1;}"#, #"-1{}^{\mathrm{\prime }}"#),
+            (#"\ang{-1;2;3}"#, #"-1\mathrm{\degree }2{}^{\mathrm{\prime }}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang{0;1;}"#, #"0\mathrm{\degree }1{}^{\mathrm{\prime }}"#),
+            (#"\ang{1;}"#, #"1\mathrm{\degree }"#),
+            (#"\ang{1;2.5}"#, #"1\mathrm{\degree }2.5{}^{\mathrm{\prime }}"#),
+            (#"\ang{;-1;}"#, #"-1{}^{\mathrm{\prime }}"#),
+            (#"\ang{}"#, ""),
+            (#"\ang{;;}"#, ""),
+            (#"\ang{<1;2;}"#, #"{<}1\mathrm{\degree }2{}^{\mathrm{\prime }}"#),
+            (#"\ang{1;2;3.45(6)}"#, #"1\mathrm{\degree }2{}^{\mathrm{\prime }}3.45(6){}^{\mathrm{\prime \prime }}"#),
+            (#"\ang{12.3(4)}"#, #"12.3(4)\mathrm{\degree }"#),
+            (#"\ang{1e2}"#, #"1\times 10^{2}\mathrm{\degree }"#),
+            (#"\ang{1.5}+1"#, #"1.5\mathrm{\degree }+1"#),
+            (#"\ang{-10}"#, #"-10\mathrm{\degree }"#),
+            (#"\ang{1;2;3e4}"#, #"1\mathrm{\degree }2{}^{\mathrm{\prime }}3\times 10^{4}{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang{-0;;}"#, ""),
+            (#"\ang{\pm 1;2;}"#, #"\pm 1\mathrm{\degree }2{}^{\mathrm{\prime }}"#),
+            (#"\ang{-0.5;1;}"#, #"-0.5\mathrm{\degree }1{}^{\mathrm{\prime }}"#),
+            (#"\ang{1.5;2.5;3.5}"#, #"1.5\mathrm{\degree }2.5{}^{\mathrm{\prime }}3.5{}^{\mathrm{\prime \prime }}"#),
+        ])
+    }
+
+    func testAngleOptions() {
+        check([
+            (#"\ang[angle-separator=\,]{1;2;3}"#, #"1\mathrm{\degree }\, 2{}^{\mathrm{\prime }}\, 3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-separator=\ ]{;2;3}"#, #"2{}^{\mathrm{\prime }}\  3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[fill-angle-degrees]{;1;}"#, #"0\mathrm{\degree }1{}^{\mathrm{\prime }}"#),
+            (#"\ang[fill-angle-degrees]{;-1;}"#, #"-0\mathrm{\degree }1{}^{\mathrm{\prime }}"#),
+            (#"\ang[fill-angle-minutes]{1;;}"#, #"1\mathrm{\degree }0{}^{\mathrm{\prime }}"#),
+            (#"\ang[fill-angle-minutes]{1;;3}"#, #"1\mathrm{\degree }0{}^{\mathrm{\prime }}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[fill-angle-seconds]{1;2;}"#, #"1\mathrm{\degree }2{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[fill-angle-seconds]{1;}"#, #"1\mathrm{\degree }0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[fill-angle-minutes,fill-angle-seconds]{1}"#, #"1\mathrm{\degree }"#),
+            (#"\ang[add-arc-degree-zero]{;;1}"#, #"0\mathrm{\degree }1{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{3.4}"#, #"3\mathrm{\degree }24{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{-0.5}"#, #"-30{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{7.5}"#, #"7\mathrm{\degree }30{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{12}"#, #"12\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc,fill-angle-minutes,fill-angle-seconds]{12}"#,
+             #"12\mathrm{\degree }0{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{1.234567}"#, #"1\mathrm{\degree }14{}^{\mathrm{\prime }}4.4412{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc,round-mode=places]{1.234567}"#,
+             #"1\mathrm{\degree }14{}^{\mathrm{\prime }}4.44{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{1;2;3}"#, #"1\mathrm{\degree }2{}^{\mathrm{\prime }}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc,round-mode=places]{1.5;2;3}"#,
+             #"1.5\mathrm{\degree }2{}^{\mathrm{\prime }}3.00{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=decimal]{1;30;}"#, #"1.5\mathrm{\degree }"#),
+            (#"\ang[angle-mode=decimal]{;30;}"#, #"0.5\mathrm{\degree }"#),
+            (#"\ang[angle-mode=decimal]{1.5}"#, #"1.5\mathrm{\degree }"#),
+            (#"\ang[angle-mode=decimal,round-mode=places]{1;2;3}"#, #"1.03\mathrm{\degree }"#),
+            (#"\ang[angle-symbol-degree=d,angle-symbol-minute=\text{m}]{1;2;3}"#,
+             #"1\, \mathrm{d}2\, \mathrm{m}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-symbol-degree=\radian]{1}"#, #"1\, \mathrm{rad}"#),
+            (#"\ang[round-mode=places]{1;2;3.456}"#,
+             #"1.00\mathrm{\degree }2.00{}^{\mathrm{\prime }}3.46{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[parse-numbers=false]{x}"#, #"x\mathrm{\degree }"#),
+            (#"\ang[parse-numbers=false]{x;y;}"#, #"x\mathrm{\degree }y{}^{\mathrm{\prime }}"#),
+            (#"\ang[angle-mode=arc]{0}"#, #"0\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc]{0.0001}"#, #"0\mathrm{\degree }0{}^{\mathrm{\prime }}0.36{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[fill-angle-degrees]{-0;1;}"#, #"-0\mathrm{\degree }1{}^{\mathrm{\prime }}"#),
+            (#"\ang[fill-angle-degrees]{;-1;2}"#, #"-0\mathrm{\degree }1{}^{\mathrm{\prime }}2{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc,fill-angle-degrees]{-0.5}"#,
+             #"-0\mathrm{\degree }30{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[retain-explicit-plus]{+1;2;}"#, #"+1\mathrm{\degree }2{}^{\mathrm{\prime }}"#),
+            (#"\ang[retain-explicit-plus]{;+1;2}"#, #"+1{}^{\mathrm{\prime }}2{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[drop-uncertainty]{1;2;3(4)}"#, #"1\mathrm{\degree }2{}^{\mathrm{\prime }}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{-1;2;3}"#, #"-1\mathrm{\degree }2{}^{\mathrm{\prime }}3{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{-3}"#, #"-3\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc]{1e2}"#, #"100\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc]{;;}"#, ""),
+            (#"\ang[angle-separator={: }]{1;2;}"#, #"1\mathrm{\degree }:\  2{}^{\mathrm{\prime }}"#),
+            (#"\ang[angle-separator={ text  }]{1;2;}"#, #"1\mathrm{\degree }\  \mathrm{text}\  2{}^{\mathrm{\prime }}"#),
+            (#"\ang[angle-separator= \cdot ]{1;2;}"#, #"1\mathrm{\degree }\cdot 2{}^{\mathrm{\prime }}"#),
+            (#"\ang[fill-angle-minutes]{;}"#, #"0{}^{\mathrm{\prime }}"#),
+            (#"\ang[fill-angle-seconds,fill-angle-degrees]{;;}"#, #"0\mathrm{\degree }0{}^{\mathrm{\prime \prime }}"#),
+        ])
+    }
+
+    /// The package loses the exponent or the uncertainty, or gives a wrong angle here, so the results are ours.
+    func testQuantitiesThatThePackageGetsWrong() {
+        check([
+            (#"\qty[prefix-mode=combine-exponent]{e3}{\gram}"#, #"1\, \mathrm{kg}"#),
+            (#"\ang[separate-uncertainty]{12.3(4)}"#, #"12.3\pm 0.4\mathrm{\degree }"#),
+            (#"\ang[angle-mode=decimal]{1;2;3}"#, #"1.034\, 166\, 666\, 666\, 667\mathrm{\degree }"#),
+            (#"\ang[angle-mode=decimal]{-1;30;}"#, #"-1.5\mathrm{\degree }"#),
+            (#"\ang[angle-mode=decimal]{-0;30;}"#, #"-0.5\mathrm{\degree }"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e3}{m}"#, #"1\times 10^{3}\, \mathrm{m}"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e3}{}"#, #"1\times 10^{3}"#),
+            (#"\ang[angle-mode=arc]{1,5}"#, #"1\mathrm{\degree }30{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{}"#, ""),
+        ])
+    }
+
+    /// The examples of the manual of version 3.6. Version 3.4 does not know the command.
+    func testDurations() {
+        check([
+            (#"\duration{10}"#, #"10\, \mathrm{h}"#),
+            (#"\duration{12.3}"#, #"12.3\, \mathrm{h}"#),
+            (#"\duration{4,5}"#, #"4.5\, \mathrm{h}"#),
+            (#"\duration{1;2;3}"#, #"1\, \mathrm{h}\  2\, \mathrm{min}\  3\, \mathrm{s}"#),
+            (#"\duration{;;1}"#, #"1\, \mathrm{s}"#),
+            (#"\duration{+10;;}"#, #"10\, \mathrm{h}"#),
+            (#"\duration{-0;1;}"#, #"-1\, \mathrm{min}"#),
+            (#"\duration{6;7;6.5}"#, #"6\, \mathrm{h}\  7\, \mathrm{min}\  6.5\, \mathrm{s}"#),
+            (#"\duration[duration-separator={, }]{6;7;6.5}"#, #"6\, \mathrm{h},\  7\, \mathrm{min},\  6.5\, \mathrm{s}"#),
+            (#"\duration[duration-separator=]{6;7;6.5}"#, #"6\, \mathrm{h}7\, \mathrm{min}6.5\, \mathrm{s}"#),
+            (#"\duration{8.56}"#, #"8.56\, \mathrm{h}"#),
+            (#"\duration{8;33;36}"#, #"8\, \mathrm{h}\  33\, \mathrm{min}\  36\, \mathrm{s}"#),
+            (#"\duration[duration-mode=component]{8.56}"#, #"8\, \mathrm{h}\  33\, \mathrm{min}\  36\, \mathrm{s}"#),
+            (#"\duration[duration-mode=component]{8;33;36}"#, #"8\, \mathrm{h}\  33\, \mathrm{min}\  36\, \mathrm{s}"#),
+            (#"\duration[duration-mode=decimal]{8.56}"#, #"8.56\, \mathrm{h}"#),
+            (#"\duration[duration-mode=decimal]{8;33;36}"#, #"8.56\, \mathrm{h}"#),
+            (#"\duration[fill-duration-hours]{;2;}"#, #"0\, \mathrm{h}\  2\, \mathrm{min}"#),
+            (#"\duration[fill-duration-minutes]{1;;}"#, #"1\, \mathrm{h}\  0\, \mathrm{min}"#),
+            (#"\duration[fill-duration-minutes]{1;;3}"#, #"1\, \mathrm{h}\  0\, \mathrm{min}\  3\, \mathrm{s}"#),
+            (#"\duration[fill-duration-seconds]{1;;}"#, #"1\, \mathrm{h}\  0\, \mathrm{s}"#),
+            (#"\duration[duration-unit-hour=d,duration-unit-minute=m,duration-unit-second=s]{1;3;4.5}"#,
+             #"1\, \mathrm{d}\  3\, \mathrm{m}\  4.5\, \mathrm{s}"#),
+            (#"\duration{}"#, ""),
+            (#"\duration[duration-separator=--]{1;2;}"#, #"1\, \mathrm{h}\textendash 2\, \mathrm{min}"#),
+            (#"\duration[duration-separator={ and }]{1;2;}"#, #"1\, \mathrm{h}\  \mathrm{and}\  2\, \mathrm{min}"#),
+            (#"\duration[duration-separator={~\cdot~}]{1;2;}"#, #"1\, \mathrm{h}\  \cdot \  2\, \mathrm{min}"#),
+        ])
+    }
+
+    func testInvalidQuantities() {
+        let errors = [
+            (#"\qty{abc}{\metre}"#, "Invalid number 'abc'"),
+            (#"\qty{1}{\foo}"#, #"Invalid command \foo"#),
+            (#"\qty{1}"#, #"Missing { after \qty"#),
+            (#"\qty"#, #"Missing { after \qty"#),
+            (#"\qty{1}{\metre"#, "Missing closing brace"),
+            (#"\qty{1}{\per}"#, #"There is no unit after \per"#),
+            (#"\qty[foo]{1}{\metre}"#, "Unknown option foo of siunitx"),
+            (#"\qty[quantity-product=\qty{1}{\metre}]{1}{\metre}"#, #"\qty cannot be part of an option or a unit of siunitx"#),
+            (#"\qty[prefix-mode=combine-exponent]{1e5}{\metre}"#, "There is no prefix of siunitx for the power of ten 5"),
+            (#"\qty[prefix-mode=combine-exponent]{1e2}{\kibi\byte}"#,
+             "The prefix Ki of siunitx cannot be combined with a power of ten"),
+            (#"\qty[prefix-mode=extract-exponent]{1}{\kilo\metre\tothe{0.5}}"#,
+             "The exponent 1.5 of siunitx is not an integer"),
+            (#"\qty[prefix-mode=extract-exponent]{1}{\kilo\metre\tothe{n}}"#,
+             "The power 'n' of a unit of siunitx is not a number"),
+        ]
+        for (formula, message) in errors { XCTAssertEqual(self.error(formula), message, formula) }
+    }
+
+    /// Only the first part can have a sign, and only the last one an exponent or an uncertainty.
+    func testInvalidAngles() {
+        let errors = [
+            (#"\ang{abc}"#, "Invalid number 'abc'"),
+            (#"\ang{1;a;}"#, "Invalid number 'a'"),
+            (#"\ang{1;2;3;4}"#, "'1;2;3;4' has more than three parts"),
+            (#"\ang{0;0;-1}"#, "Invalid number '-1'"),
+            (#"\ang{1;<2;}"#, "Invalid number '<2'"),
+            (#"\ang{1e3;2;}"#, "Invalid number '1e3'"),
+            (#"\ang{1(2);2;}"#, "Invalid number '1(2)'"),
+            (#"\ang[angle-mode=arc]{1(2)}"#, "Invalid number '1(2)'"),
+            (#"\ang[angle-mode=arc]{1e99}"#, "Invalid number '1e99'"),
+            (#"\ang[angle-symbol-degree=\foo]{1}"#, #"Invalid command \foo"#),
+            (#"\ang[angle-symbol-degree=\ang{1}]{1}"#, #"\ang cannot be part of an option or a unit of siunitx"#),
+            (#"\ang"#, #"Missing { after \ang"#),
+            (#"\duration{1;2;3;4}"#, "'1;2;3;4' has more than three parts"),
+            (#"\duration{1h}"#, "Invalid number '1h'"),
+        ]
+        for (formula, message) in errors { XCTAssertEqual(self.error(formula), message, formula) }
+    }
+
+    /// The arguments are parsed on another stack if there is not enough space left.
+    func testDeepNesting() {
+        for (start, open, close, end) in [("", #"\num[parse-numbers=false]{"#, "}", ""), ("", #"\qty[parse-numbers=false]{"#, #"}{\metre}"#, ""),
+                                          (#"\unit{"#, #"\text{\ensuremath{"#, "}}", "}"), (#"\unit{"#, "{", "}", "}"),
+                                          (#"\unit{"#, #"m^{"#, "}", "}"), (#"\num[exponent-product="#, "{", "}", "]{1e2}")] {
+            let depth = 300
+            let formula = start + String(repeating: open, count: depth) + "2" + String(repeating: close, count: depth) + end
+            XCTAssertNil(self.error(formula), open)
+        }
     }
 }

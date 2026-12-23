@@ -9,7 +9,8 @@ import Foundation
 
 public extension MTPackage {
 
-    /// The LaTeX `siunitx` package: numbers with `\num` and units with `\unit`.
+    /// The LaTeX `siunitx` package: numbers with `\num`, units with `\unit`, quantities with `\qty`, and angles with
+    /// `\ang`.
     static let siunitx = MTPackage(builtIn: "siunitx", commands: [
         "num": .list { $0.siunitx($1) { command in
             let number = try command.next()
@@ -18,6 +19,18 @@ public extension MTPackage {
         "unit": .list { $0.siunitx($1) { command in
             let unit = try command.next()
             return try command.formatter(unit: unit).unit(unit)
+        } },
+        "qty": .list { $0.siunitx($1) { command in
+            let number = try command.next(), unit = try command.next()
+            return try command.formatter(unit: unit).quantity(number, unit)
+        } },
+        "ang": .list { $0.siunitx($1) { command in
+            let angle = try command.next(), formatter = try command.formatter()
+            return try formatter.sexagesimal(angle, formatter.options.angle)
+        } },
+        "duration": .list { $0.siunitx($1) { command in
+            let duration = try command.next(), formatter = try command.formatter()
+            return try formatter.sexagesimal(duration, formatter.options.duration)
         } },
     ])
 }
@@ -48,11 +61,11 @@ private struct MTSiunitxCommand {
         return text
     }
 
-    /// Writes what the command stands for. The options of the unit are overridden by those of the command.
+    /// Writes what the command stands for. Its options are overridden by those of the unit.
     func formatter(unit: String = "") throws -> MTSiunitxFormatter {
-        var formatter = try MTSiunitxFormatter(tables: builder.tables, mathMode: builder.mathMode).applyingOptions(of: unit)
+        var formatter = MTSiunitxFormatter(tables: builder.tables, mathMode: builder.mathMode)
         try formatter.options.set(options)
-        return formatter
+        return try formatter.applyingOptions(of: unit)
     }
 }
 
@@ -131,11 +144,23 @@ struct MTSiunitxFormatter {
         return try self.math(text)
     }
 
+    /// Parses the value of an option that stands between numbers, such as ` to `. Without commands it is text, in which
+    /// spaces count and two hyphens are a dash.
+    func words(_ text: String) throws -> [MTMathAtom] {
+        guard !text.contains(where: { "\\$^_{}~".contains($0) }) else { return try self.latex(text) }
+        let words = text.split { $0.isWhitespace }.map { word -> String in
+            word.contains { $0.isLetter } ? "\\text{\(word)}" : word.replacingOccurrences(of: "--", with: "\\textendash ")
+        }
+        if words.isEmpty { return try self.latex(text.isEmpty ? "" : "\\ ") }
+        return try self.latex((text.first!.isWhitespace ? "\\ " : "") + words.joined(separator: "\\ ")
+            + (text.last!.isWhitespace ? "\\ " : ""))
+    }
+
     /// Characters that occur in units, and that the parser does not know. The micro sign becomes a letter, because
     /// not every font has it. For Swift the ohm and angstrom signs are the same as the letters.
     private static let characters: [Character: String] = [
         "\u{00B0}": "{\\degree}", "\u{00B5}": "{\\mu}", "\u{03BC}": "{\\mu}", "\u{03A9}": "{\\Omega}", "\u{00C5}": "{\\AA}",
-        "\u{2032}": "{}^{\\prime}", "\u{2033}": "{}^{\\prime\\prime}", "\u{00B7}": "\\cdot ", "\u{2212}": "-", "~": "\\ ",
+        "\u{2032}": "{}^{\\prime}", "\u{2033}": "{}^{\\prime\\prime}", "\u{00B7}": "\\cdot ", "\u{2212}": "-", "\u{2013}": "\\textendash ", "~": "\\ ",
     ]
     private static let superscripts: [Character: Character] = [
         "\u{2070}": "0", "\u{00B9}": "1", "\u{00B2}": "2", "\u{00B3}": "3", "\u{2074}": "4", "\u{2075}": "5", "\u{2076}": "6",
@@ -162,6 +187,12 @@ struct MTSiunitxFormatter {
     private static func supported(_ text: String, isInText: Bool = false) throws -> String {
         var result = "", rest = text[...]
         while let character = rest.popFirst() {
+            if character == "'" && !isInText {
+                let others = rest.prefix { $0 == "'" }
+                rest = rest.dropFirst(others.count)
+                result += "^{\(String(repeating: "\\prime", count: others.count + 1))}"
+                continue
+            }
             guard character == "\\" else {
                 let replacement = self.characters[character]
                 // The parser would leave out the character
@@ -182,7 +213,7 @@ struct MTSiunitxFormatter {
             let isText = name == "text" || name == "mbox"
             if isText || name == "ensuremath", case .group(let argument)? = MTSiunitxUnitReader.tokens(in: String(rest)).first {
                 rest = rest.drop { $0 != "{" }.dropFirst(argument.count + 2)
-                let argument = try self.supported(argument, isInText: isText)
+                let argument = try MTStackGuard.run { Result { try self.supported(argument, isInText: isText) } }.get()
                 result += isText ? "\\text{\(argument)}" : isInText ? "{\(argument)}" : argument + (rest.first?.isASCIILetter == true ? " " : "")
             } else {
                 result += "\\" + name

@@ -1,0 +1,247 @@
+//
+//  MTSiunitxQuantity.swift
+//  ExtendedSwiftMath
+//
+//  The quantities, angles and durations of the LaTeX `siunitx` package.
+//
+
+import Foundation
+
+// MARK: - Quantities
+
+extension MTSiunitxFormatter {
+
+    /// Reads and writes a number with its unit. Either of them can be empty.
+    func quantity(_ number: String, _ unit: String) throws -> [MTMathAtom] {
+        guard options.parsesNumbers else { return try self.joined(self.math(number), self.unitLatex(unit)) }
+        guard var value = try MTSiunitxNumber.read(number, options: options) else { return try self.unit(unit) }
+        let unit = try self.process(&value, with: unit)
+        return try self.atoms(of: value, unit: unit)
+    }
+
+    /// Processes the number, and moves powers of ten between the number and the prefixes of the unit if the options
+    /// say so. Returns the LaTeX of the unit, with its powers multiplied by `factor`.
+    func process(_ number: inout MTSiunitxNumber, with unit: String, factor: Int = 1) throws -> String {
+        func multiplyPowers(_ units: inout [MTSiunitxUnit]) throws {
+            if factor != 1 { for i in units.indices { try units[i].multiplyPower(by: Decimal(factor)) } }
+        }
+        switch options.prefixMode {
+        case .input:
+            try number.process(options)
+            return try self.unitLatex(unit, change: multiplyPowers)
+        case .combineExponent:
+            try number.process(options)
+            return try self.unitLatex(unit) {
+                if !$0.isEmpty { try $0[0].combine(withExponent: number.removeExponent(), prefixes: units.prefixes) }
+                try multiplyPowers(&$0)
+            }
+        case .extractExponent:
+            var exponent = Decimal(0)
+            let latex = try self.unitLatex(unit) {
+                for i in $0.indices { exponent += try $0[i].extractPrefix(units.prefixes, isMassInKilograms: options.extractsMassInKilograms) }
+                try multiplyPowers(&$0)
+            }
+            try number.addExponent(exponent)
+            try number.process(options)
+            return latex
+        }
+    }
+
+    /// Writes a number with its unit. The unit belongs to the number and to the uncertainty.
+    func atoms(of number: MTSiunitxNumber, unit: String) throws -> [MTMathAtom] {
+        var parts = try self.parts(of: number)
+        if parts.tolerance.isEmpty { return try self.joined(parts.atoms, unit) }
+        switch options.separateUncertaintyUnits {
+        case .single: break
+        case .bracket: parts.addBrackets()
+        case .repeat:
+            let tolerance = parts.tolerance + parts.exponent.map { $0.copy() }
+            parts.tolerance = []
+            return try self.joined(parts.atoms, unit) + self.joined(tolerance, unit)
+        }
+        return try self.joined(parts.atoms, unit)
+    }
+
+    /// Puts a unit after a number.
+    func joined(_ number: [MTMathAtom], _ unit: String) throws -> [MTMathAtom] {
+        if number.isEmpty || unit.isEmpty { return try number + self.latex(unit) }
+        // The number takes the place of the 1 in 1/s
+        if unit.hasPrefix("1") { return try number + self.latex(String(unit.dropFirst())) }
+        return try number + self.latex(options.quantityProduct) + self.latex(unit)
+    }
+}
+
+extension MTSiunitxNumber {
+
+    /// Takes away the exponent and returns its value.
+    fileprivate mutating func removeExponent() throws -> Int {
+        let value = try self.exponentValue()
+        exponent = ""
+        exponentSign = ""
+        return value
+    }
+
+    fileprivate mutating func addExponent(_ change: Decimal) throws {
+        if change == 0 { return }
+        let sum = Decimal(try self.exponentValue()) + change
+        guard let value = Int(sum.description) else { throw MTSiunitxError("The exponent \(sum) of siunitx is not an integer") }
+        self.setExponent(value)
+    }
+
+    /// The value of a number without an uncertainty, for converting angles.
+    fileprivate var decimalValue: Decimal? {
+        guard comparator.isEmpty, uncertainties.isEmpty, sign.isEmpty || sign == "-" || sign == "+",
+              let exponent = try? self.exponentValue(), abs(exponent) < 30 else { return nil }
+        let digits = (integer.isEmpty ? "1" : integer) + "." + (decimals.isEmpty ? "0" : decimals)
+        return Decimal(string: (sign == "-" ? "-" : "") + digits + "e\(exponent)", locale: Locale(identifier: "en_US_POSIX"))
+    }
+}
+
+extension MTSiunitxUnit {
+
+    /// Changes the prefix so that it includes a power of ten.
+    fileprivate mutating func combine(withExponent exponent: Int, prefixes: [Int: String]) throws {
+        if exponent == 0 { return }
+        guard prefix.isEmpty || prefixPower != nil else {
+            throw MTSiunitxError("The prefix \(prefix) of siunitx cannot be combined with a power of ten")
+        }
+        let sum = try Decimal(exponent) / self.powerValue() + Decimal(prefixPower ?? 0)
+        if sum == 0 {
+            prefix = ""
+            prefixPower = nil
+        } else if let power = prefixes.keys.first(where: { Decimal($0) == sum }) {
+            prefix = prefixes[power]!
+            prefixPower = power
+        } else {
+            throw MTSiunitxError("There is no prefix of siunitx for the power of ten \(sum)")
+        }
+    }
+
+    /// Takes away the prefix and returns the power of ten that it stands for. Masses can keep their kilogram.
+    fileprivate mutating func extractPrefix(_ prefixes: [Int: String], isMassInKilograms: Bool) throws -> Decimal {
+        guard prefix.isEmpty || prefixPower != nil else { return 0 }
+        var exponent = prefixPower ?? 0
+        prefix = ""
+        prefixPower = nil
+        if isGram && isMassInKilograms {
+            exponent -= 3
+            prefix = prefixes[3]!
+            prefixPower = 3
+        }
+        return exponent == 0 ? 0 : try Decimal(exponent) * self.powerValue()
+    }
+}
+
+// MARK: - Angles and durations
+
+extension MTSiunitxFormatter {
+
+    /// Writes an angle or a duration, which is one number, or up to three numbers separated by semicolons.
+    func sexagesimal(_ text: String, _ style: MTSiunitxOptions.Sexagesimal) throws -> [MTMathAtom] {
+        let texts = MTSiunitxOptions.parts(of: text, separatedBy: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard texts.count <= 3 else { throw MTSiunitxError("'\(text)' has more than three parts") }
+        guard options.parsesNumbers else { return try self.components(texts.map { try self.math($0) }, style) }
+
+        var numbers = try self.sexagesimalNumbers(texts, in: text)
+        if (texts.count == 1 && style.mode == .components) || (texts.count > 1 && style.mode == .decimal) {
+            if numbers.allSatisfy({ $0 == nil }) { return [] }
+            guard let value = Self.value(ofComponents: numbers) else { throw MTSiunitxError("Invalid number '\(text)'") }
+            numbers = style.mode == .decimal ? [try self.number(value)] : try self.components(of: value)
+        }
+        if numbers.count > 1 { self.fillComponents(&numbers, style) }
+        let atoms: [[MTMathAtom]] = try numbers.enumerated().map { index, number in
+            guard var number = number else { return [] }
+            if index == 2 || style.mode != .components { try number.process(options) }
+            return try self.atoms(of: number)
+        }
+        return try self.components(atoms, style)
+    }
+
+    /// Reads the parts. Only the first one can have a sign, and only the last one an uncertainty or an exponent.
+    private func sexagesimalNumbers(_ texts: [String], in text: String) throws -> [MTSiunitxNumber?] {
+        if texts.count == 1 { return [try MTSiunitxNumber.read(text, options: options)] }
+        var options = self.options
+        options.retainsNegativeZero = true
+        var numbers = [MTSiunitxNumber?]()
+        for text in texts {
+            let number = try MTSiunitxNumber.read(text, options: options)
+            if let number = number {
+                let isFirst = numbers.allSatisfy { $0 == nil }
+                let isPlain = number.uncertainties.isEmpty && number.exponent.isEmpty
+                guard isFirst || number.sign.isEmpty && number.comparator.isEmpty, numbers.count == 2 || isPlain else {
+                    throw MTSiunitxError("Invalid number '\(text)'")
+                }
+            }
+            numbers.append(number)
+        }
+        return numbers
+    }
+
+    /// Adds zeros for the parts that are missing, and puts the sign in front of the first part. The package leaves out
+    /// the first part if it is the text `-0`.
+    private func fillComponents(_ numbers: inout [MTSiunitxNumber?], _ style: MTSiunitxOptions.Sexagesimal) {
+        let signed = numbers.compactMap { $0 }.first ?? MTSiunitxNumber()
+        if signed.sign == "-" && signed.integer == "0" && signed.decimals.isEmpty { numbers[0] = nil }
+        while numbers.count < 3 { numbers.append(nil) }
+        for i in 0 ..< 3 where style.fills[i] && numbers[i] == nil { numbers[i] = MTSiunitxNumber(integer: "0") }
+        for i in 0 ..< 3 where numbers[i] != nil {
+            numbers[i]!.sign = ""
+            numbers[i]!.comparator = ""
+        }
+        guard let first = numbers.firstIndex(where: { $0 != nil }) else { return }
+        numbers[first]!.sign = signed.sign
+        numbers[first]!.comparator = signed.comparator
+    }
+
+    private static func value(ofComponents numbers: [MTSiunitxNumber?]) -> Decimal? {
+        var sum = Decimal(0), divisor = Decimal(1)
+        for number in numbers {
+            if let number = number {
+                guard let value = number.decimalValue else { return nil }
+                sum += abs(value) / divisor
+            }
+            divisor *= 60
+        }
+        return numbers.contains { $0?.sign == "-" } ? -sum : sum
+    }
+
+    /// The degrees or hours, the minutes and the seconds of a value.
+    private func components(of value: Decimal) throws -> [MTSiunitxNumber?] {
+        func split(_ value: Decimal) -> (integer: Decimal, rest: Decimal) {
+            var value = value, integer = Decimal()
+            NSDecimalRound(&integer, &value, 0, .down)
+            return (integer, value - integer)
+        }
+        let major = split(abs(value))
+        var numbers: [MTSiunitxNumber?] = [try self.number(major.integer), nil, nil]
+        if major.rest != 0 {
+            let minutes = split(major.rest * 60)
+            numbers[1] = try self.number(minutes.integer)
+            numbers[2] = try self.number(minutes.rest * 60)
+        }
+        if value < 0 { numbers[0]!.sign = "-" }
+        return numbers
+    }
+
+    /// The number of a value. The package calculates with 16 digits.
+    private func number(_ value: Decimal) throws -> MTSiunitxNumber {
+        var value = value, rounded = Decimal()
+        NSDecimalRound(&rounded, &value, 16 - value.significand.description.count - value.exponent, .bankers)
+        var options = self.options
+        options.inputDecimalMarkers = "."
+        options.inputIgnore = ""
+        guard let number = try MTSiunitxNumber.read(rounded.description, options: options) else { return MTSiunitxNumber(integer: "0") }
+        return number
+    }
+
+    /// Writes the parts that are not empty with their units.
+    private func components(_ parts: [[MTMathAtom]], _ style: MTSiunitxOptions.Sexagesimal) throws -> [MTMathAtom] {
+        var atoms = [MTMathAtom]()
+        for (part, unit) in zip(parts, style.units) where !part.isEmpty {
+            if !atoms.isEmpty { atoms += try self.words(style.separator) }
+            let formatter = try self.applyingOptions(of: unit)
+            atoms += try formatter.joined(part, formatter.unitLatex(unit))
+        }
+        return atoms
+    }
+}
