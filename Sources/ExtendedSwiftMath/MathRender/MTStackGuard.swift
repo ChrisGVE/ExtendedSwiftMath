@@ -38,6 +38,11 @@ enum MTStackGuard {
         isStackLow ? runOnNewStack(body) : body()
     }
 
+    /// The same for a body that can throw an error.
+    static func run<T>(throwing body: () throws -> T) throws -> T {
+        try self.run { Result { try body() } }.get()
+    }
+
     private final class Job {
         let work: () -> Void
         init(_ work: @escaping () -> Void) { self.work = work }

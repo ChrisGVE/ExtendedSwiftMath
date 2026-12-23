@@ -283,7 +283,7 @@ struct MTSiunitxUnitReader {
 
     private mutating func addUnit(_ name: String, _ definition: String, depth: Int) throws {
         let tokens = Self.tokens(in: definition)
-        if Self.areSymbolic(tokens, table) { return try self.read(tokens, depth: depth + 1) }
+        if Self.areSymbolic(tokens, table) { return try MTStackGuard.run(throwing: { try self.read(tokens, depth: depth + 1) }) }
         next.symbol = definition
         next.isGram = name == "gram"
         units.append(next)
@@ -449,13 +449,15 @@ extension MTSiunitxFormatter {
         return token.text
     }
 
-    /// Replaces the commands of units by what they stand for.
+    /// Replaces the commands of units by what they stand for. The depth is the number of definitions around the tokens.
     private func expanded(_ tokens: [MTSiunitxUnitReader.Token], depth: Int, count: inout Int) throws -> [MTSiunitxUnitReader.Token] {
         var result = [MTSiunitxUnitReader.Token]()
         var tokens = tokens[...]
         while let token = tokens.popFirst() {
             if case .group(let text) = token, text.contains("\\") {
-                let parts = try self.expanded(MTSiunitxUnitReader.tokens(in: text), depth: depth + 1, count: &count)
+                let parts = try MTStackGuard.run(throwing: {
+                    try self.expanded(MTSiunitxUnitReader.tokens(in: text), depth: depth, count: &count)
+                })
                 result.append(.group(parts.enumerated().map { source($1, before: $0 + 1 < parts.count ? parts[$0 + 1] : nil) }.joined()))
                 continue
             }
@@ -471,10 +473,12 @@ extension MTSiunitxFormatter {
             if macro.hasArgument { argument = try MTSiunitxUnitReader.argument(of: name, &tokens) }
             switch macro {
             case .unit(let text), .prefix(let text, _):
-                result += try self.expanded(MTSiunitxUnitReader.tokens(in: text), depth: depth + 1, count: &count)
+                result += try MTStackGuard.run(throwing: {
+                    try self.expanded(MTSiunitxUnitReader.tokens(in: text), depth: depth + 1, count: &count)
+                })
             case .power(let power, isBefore: true): argument = power; fallthrough
             case .raiseto:
-                if let next = tokens.popFirst() { result += try self.expanded([next], depth: depth + 1, count: &count) }
+                if let next = tokens.popFirst() { result += try self.expanded([next], depth: depth, count: &count) }
                 result += [.character("^"), .group(argument)]
             case .power(let power, isBefore: false): result += [.character("^"), .group(power)]
             case .tothe: result += [.character("^"), .group(argument)]
