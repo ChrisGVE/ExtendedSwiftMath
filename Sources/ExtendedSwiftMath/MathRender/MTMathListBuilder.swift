@@ -748,8 +748,12 @@ public struct MTMathListBuilder {
                     }
                 } else if atom.type == .table {
                     if let table = atom as? MTMathTable {
+                        // A matrix whose columns are not centered has an option for them
+                        let alignment = table.environment == "matrix" ? table.get(alignmentForColumn: 0) : .center
+                        let environment = alignment == .center ? table.environment : "matrix*"
                         if !table.environment.isEmpty {
-                            str += "\\begin{\(table.environment)}"
+                            str += "\\begin{\(environment)}"
+                            if alignment != .center { str += alignment == .left ? "[l]" : "[r]" }
                         }
                         
                         for i in 0..<table.numRows {
@@ -778,7 +782,7 @@ public struct MTMathListBuilder {
                             }
                         }
                         if !table.environment.isEmpty {
-                            str += "\\end{\(table.environment)}"
+                            str += "\\end{\(environment)}"
                         }
                     }
                 } else if atom.type == .overline {
@@ -1301,7 +1305,14 @@ public struct MTMathListBuilder {
             if env == nil {
                 return nil;
             }
-            let table = self.buildTable(env: env, firstList:nil, isRow:false)
+            var alignment: MTColumnAlignment? = nil
+            if env!.hasSuffix("*") && MTMathAtomFactory.matrixEnvs[env!] != nil {
+                alignment = self.readOptionalAlignment()
+                if self.error != nil {
+                    return nil
+                }
+            }
+            let table = self.buildTable(env: env, alignment: alignment, firstList:nil, isRow:false)
             return table
         } else if command == "color" {
             // A color command has 2 arguments

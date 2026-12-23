@@ -3627,4 +3627,20 @@ final class MTMathListBuilderTests: XCTestCase {
             XCTAssertEqual(MTMathListBuilder.mathListToString(list), written, latex)
         }
     }
+
+    /// `\begin{pmatrix*}[r]` of the mathtools package.
+    func testAlignmentOfStarredMatrix() throws {
+        func matrix(_ latex: String) throws -> MTMathTable {
+            let atom = try XCTUnwrap(MTMathListBuilder.build(fromString: latex)?.atoms.first, latex)
+            return try XCTUnwrap(atom as? MTMathTable ?? (atom as? MTInner)?.innerList?.atoms.first as? MTMathTable, latex)
+        }
+        for (option, alignment) in [("[r]", MTColumnAlignment.right), ("[l]", .left), ("[c]", .center), ("", .center)] {
+            let table = try matrix("\\begin{pmatrix*}\(option)-1&2\\\\3&-4\\end{pmatrix*}")
+            XCTAssertEqual(table.get(alignmentForColumn: 0), alignment, option)
+            XCTAssertEqual(table.get(alignmentForColumn: 1), alignment, option)
+            XCTAssertEqual(table.cells[0][0].atoms.map { $0.nucleus }, ["", "\u{2212}", "1"], option)
+            let written = MTMathListBuilder.mathListToString(MTMathList(atoms: [table]))
+            XCTAssertEqual(try matrix(written).get(alignmentForColumn: 1), alignment, written)
+        }
+    }
 }
