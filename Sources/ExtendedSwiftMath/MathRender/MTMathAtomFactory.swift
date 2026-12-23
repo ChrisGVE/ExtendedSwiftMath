@@ -877,9 +877,10 @@ public class MTMathAtomFactory {
                 table.set(alignment: .center, forColumn: 0)
                 
                 return table
-            } else if env == "eqnarray" {
-                if table.numColumns != 3 {
-                    let message = "\(env) environment can only have 3 columns"
+            } else if env == "eqnarray" || env == "eqnarray*" {
+                // As in LaTeX, a row can have fewer columns
+                if table.numColumns > 3 {
+                    let message = "\(env) environment can have at most 3 columns"
                     if error == nil {
                         error = NSError(domain: MTParseError, code: MTParseErrors.invalidNumColumns.rawValue, userInfo: [NSLocalizedDescriptionKey:message])
                     }

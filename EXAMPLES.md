@@ -154,9 +154,23 @@ multiple equations.
 ![Maxwell's Equations](img/maxwell-light.png#gh-light-mode-only)
 ![Maxwell's Equations](img/maxwell-dark.png#gh-dark-mode-only)
 
+## Equations in three columns
+Use `eqnarray` or `eqnarray*` to put the relations in a column of their own.
+Equations are not numbered, so both look the same and `\nonumber` has no effect.
+`\lefteqn` lets a long left side run over the columns next to it. It does not
+count for the width of the formula, so a later row should be at least as wide.
+```LaTeX
+\begin{eqnarray}
+\lefteqn{(a+b)^3} \\
+& = & (a+b)(a^2+2ab+b^2) \\
+& = & a^3+3a^2b+3ab^2+b^3
+\end{eqnarray}
+```
+
 ## Matrix multiplication
 Supported matrix environments: `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`,
-`vmatrix`, `Vmatrix`.
+`vmatrix`, `Vmatrix`. With an asterisk they have an option for the alignment
+of the columns: `\begin{pmatrix*}[r]`, or `[l]` or `[c]`.
 ```LaTeX
 \begin{pmatrix}
 a & b\\ c & d

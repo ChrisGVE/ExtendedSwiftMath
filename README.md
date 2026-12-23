@@ -469,7 +469,7 @@ This is a list of formula types that the library currently supports:
 * Math accents
 * Matrices (including `\smallmatrix` and starred variants like `pmatrix*` with alignment)
 * Multi-line subscripts and limits (`\substack`)
-* Equation alignment
+* Equation alignment (`aligned`, `eqalign`, `split`, `gather`, `eqnarray`, `cases`)
 * Change bold, roman, caligraphic and other font styles (`\bf`, `\text`, etc.)
 * Style commands (`\displaystyle`, `\textstyle`)
 * Custom operators (`\operatorname`, `\operatorname*`)

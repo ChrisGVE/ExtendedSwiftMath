@@ -516,6 +516,9 @@ public struct MTMathListBuilder {
                         self.setInvalidCommand(command)
                         return nil
                     }
+                } else if !tables.definesAtom(command), command == "nonumber" || command == "notag" {
+                    // Equations are not numbered here anyway.
+                    continue
                 } else if !tables.definesAtom(command), let fontStyle = MTMathAtomFactory.fontStyleWithName(command) {
                     let oldSpacesAllowed = spacesAllowed
                     // Text has special consideration where it allows spaces without escaping.
@@ -1226,6 +1229,13 @@ public struct MTMathListBuilder {
             let overlap = MTOverlap()
             overlap.overlapType = .right
             overlap.innerList = self.buildInternal(true)
+            return overlap
+        } else if command == "lefteqn" {
+            // \lefteqn{x} is the same in display style, for a long left side in eqnarray.
+            let overlap = MTOverlap()
+            overlap.overlapType = .right
+            overlap.innerList = self.buildInternal(true)
+            overlap.innerList?.insert(MTMathStyle(style: .display), at: 0)
             return overlap
         } else if command == "mathclap" {
             // \mathclap{x} renders x with zero width, centered on the insertion point.
