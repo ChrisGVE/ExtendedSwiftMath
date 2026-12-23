@@ -20,7 +20,7 @@ import Foundation
 public enum MTPackageRegistry {
 
     /// The packages that are loaded from the start.
-    public static let defaultPackages: [MTPackage] = [.amssymb, .physics, .braket, .bropd, .mhchem]
+    public static let defaultPackages: [MTPackage] = [.amssymb, .physics, .braket, .bropd, .mhchem, .siunitx]
 
     /// The loaded packages, in the order in which they were loaded. If it is set, dependencies are added.
     public static var loadedPackages: [MTPackage] {

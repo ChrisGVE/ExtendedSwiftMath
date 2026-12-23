@@ -23,7 +23,7 @@ final class MTPackageRegistryTests: XCTestCase {
     // MARK: - Built-in packages
 
     func testAllBuiltInPackagesAreLoaded() {
-        XCTAssertEqual(MTPackageRegistry.loadedPackages.map { $0.name }, ["amssymb", "physics", "braket", "bropd", "mhchem"])
+        XCTAssertEqual(MTPackageRegistry.loadedPackages.map { $0.name }, ["amssymb", "physics", "braket", "bropd", "mhchem", "siunitx"])
         XCTAssertTrue(MTPackageRegistry.isLoaded(.physics))
     }
 
@@ -43,6 +43,7 @@ final class MTPackageRegistryTests: XCTestCase {
         let examples: [(package: MTPackage, latex: [String])] = [
             (.amssymb, [#"\leqslant"#, #"\leadsto"#]), (.physics, [#"\abs{x}"#, #"\vb{x}"#, #"\bra{x}"#]), (.braket, [#"\Bra{x}"#]),
             (.bropd, [#"\br{x}"#, #"\pd{x}{y}"#]), (.mhchem, [#"\ce{H2O}"#, #"\pu{1 m}"#]),
+            (.siunitx, [#"\num{1.5}"#]),
         ]
         for (package, formulas) in examples {
             for latex in formulas {
@@ -66,6 +67,7 @@ final class MTPackageRegistryTests: XCTestCase {
             (.bropd, #"\br{\br{\br{x}}}\od[n]{y}{x}\pd{u}{x,x,t}\pd{}{x}{a+b}\odd{y}{x}{n}\pdd{u}{x}{y}"#),
             (.mhchem, #"\ce{Hg^2+ ->[I-] $\underset{\mathrm{red}}{\ce{HgI2}}$ ->[I-] [Hg^{II}I4]^2-}"#
                 + #"\ce{A <=> B <--> C <=>> D v E ^ F=G#H-I~J\bond{~--}K\alpha <<>> 1/2X\bullet Y*Z...n'}\pu{1.2e3 kJ//mol*K}"#),
+            (.siunitx, #"\num{<-12345.678(9)e-3}\num[uncertainty-mode=separate]{1.2(3)(4:5)e5}"#),
         ]
         for (package, latex) in examples {
             MTPackageRegistry.loadedPackages = [package]

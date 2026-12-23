@@ -53,6 +53,27 @@ extension MTMathListBuilder {
         return nil
     }
 
+    /// Reads the text of an argument in square brackets without parsing it. Returns nil if there is none.
+    mutating func verbatimOptionalArgument(of command: String) -> String? {
+        guard self.nextIs("[") else { return nil }
+        _ = self.getNextCharacter()
+        let start = self.currentCharIndex
+        var depth = 0
+        while self.hasCharacters {
+            let index = self.currentCharIndex
+            switch self.getNextCharacter() {
+            case "\\":
+                if self.hasCharacters { _ = self.getNextCharacter() }
+            case "{": depth += 1
+            case "}": depth -= 1
+            case "]" where depth == 0: return String(self.string[start ..< index])
+            default: break
+            }
+        }
+        self.setError(.characterNotFound, message: "Missing ] after \\\(command)")
+        return nil
+    }
+
     /// Whether the next character other than a space is `character`. Consumes only the spaces.
     public mutating func nextIs(_ character: Character) -> Bool {
         while self.hasCharacters && self.string[self.currentCharIndex] == " " {
