@@ -128,12 +128,10 @@ struct MTCommandTables {
         nameAccentsAndDelimiters()
         for package in packages {
             define(package.symbols, in: \.symbols)
-            // Sorted, because it can depend on the order which alias closes a circle
-            for (name, target) in package.aliases.sorted(by: { $0.key < $1.key }) where !leads(target, to: name) {
-                define([name: target], in: \.aliases)
-            }
             define(package.accents, in: \.accents)
             define(package.commands, in: \.commands)
+            // Last, because the definitions above can replace aliases that would close a circle
+            define(usableAliases(of: package), in: \.aliases)
             delimiters.merge(package.delimiters) { $1 }
         }
         define(added.atoms, in: \.symbols)
@@ -185,11 +183,24 @@ struct MTCommandTables {
         return name
     }
 
-    /// Whether following the aliases from `start` passes `name`.
-    private func leads(_ start: String, to name: String) -> Bool {
-        var current: String? = start
-        while let step = current, step != name { current = aliases[step] }
-        return current != nil
+    /// The aliases of a package without those that lead back to themselves, and without the names that the package
+    /// defines as an accent or a command as well.
+    private func usableAliases(of package: MTPackage) -> [String: String] {
+        var new = package.aliases.filter { package.accents[$0.key] == nil && package.commands[$0.key] == nil }
+        // Leaving one out brings back the older alias of that name, so start again each time. The older aliases have no
+        // circle of their own, so this ends when each circle has lost a new alias. Sorted, to get the same result always.
+        while let name = new.keys.sorted().first(where: { Self.isInCircle($0, of: aliases.merging(new) { $1 }) }) {
+            new[name] = nil
+        }
+        return new
+    }
+
+    /// Whether following the aliases from a name leads back to it.
+    private static func isInCircle(_ name: String, of aliases: [String: String]) -> Bool {
+        var visited = Set<String>()
+        var current = aliases[name]
+        while let step = current, step != name, visited.insert(step).inserted { current = aliases[step] }
+        return current == name
     }
 
     private mutating func nameAccentsAndDelimiters() {

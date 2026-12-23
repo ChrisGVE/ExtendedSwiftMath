@@ -305,6 +305,28 @@ final class MTPackageRegistryTests: XCTestCase {
         XCTAssertTrue(self.parse(#"\y"#).hasPrefix("Invalid command"))
     }
 
+    /// What a package replaces does not count for the circles. The library has the alias `le` for `leq`.
+    func testAliasOfWhatThePackageReplaces() {
+        let new = MTMathAtom(type: .relation, value: "N")
+        MTPackageRegistry.load(MTPackage(name: "p", aliases: ["leq": "le"], commands: ["le": .atom { _, _ in new }]))
+        XCTAssertEqual(self.parse(#"\leq\le"#), "NN")
+        MTPackageRegistry.load(MTPackage(name: "p", aliases: ["leq": "le"], accents: ["le": "\u{030A}"]))
+        XCTAssertEqual(self.parse(#"\leq x"#), "\u{030A}")
+        MTPackageRegistry.load(MTPackage(name: "p", symbols: ["le": new], aliases: ["leq": "le"]))
+        XCTAssertEqual(self.parse(#"\leq\le"#), "NN")
+        MTPackageRegistry.load(MTPackage(name: "p", aliases: ["leq": "le", "le": "alpha"]))
+        XCTAssertEqual(self.parse(#"\leq\le"#), "αα")
+        MTPackageRegistry.load(MTPackage(name: "p", aliases: ["b": "a", "a": "alpha"]), MTPackage(name: "q", aliases: ["a": "b", "b": "beta"]))
+        XCTAssertEqual(self.parse(#"\a\b"#), "ββ")
+        // Leaving out the alias of x brings back that of p, which closes a circle with z
+        MTPackageRegistry.load(MTPackage(name: "p", aliases: ["x": "z", "z": "alpha"]),
+                               MTPackage(name: "q", aliases: ["x": "y", "y": "x", "z": "x"]))
+        for name in ["x", "y", "z"] { XCTAssertEqual(self.parse("\\\(name)"), "α", name) }
+        // A command wins over an alias of the same name in the same package
+        MTPackageRegistry.load(MTPackage(name: "p", aliases: ["x": "alpha"], commands: ["x": .atom { _, _ in new }]))
+        XCTAssertEqual(self.parse(#"\x"#), "N")
+    }
+
     /// A change while a formula is parsed has no effect on the rest of that formula.
     func testChangeWhileParsing() {
         let package = MTPackage(name: "test", symbols: ["changing": self.symbol("1")], commands: [
