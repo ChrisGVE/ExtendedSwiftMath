@@ -219,7 +219,9 @@ extension MTSiunitxFormatter {
            !(number.comparator.isEmpty && number.uncertainties.isEmpty) {
             throw MTSiunitxError("Invalid number '\(text)'")
         }
-        let atoms = try self.number(text)
+        var atoms = try self.number(text)
+        // After the angle sign, the sign would get the space of a subtraction
+        if atoms.first?.type == .binaryOperator { atoms[0] = Self.ordinary(atoms[0]) }
         if options.complexAngleUnit == .radians { return atoms }
         let formatter = try self.applyingOptions(of: options.complexDegreeSymbol)
         return try formatter.joined(atoms, formatter.unitLatex(options.complexDegreeSymbol))

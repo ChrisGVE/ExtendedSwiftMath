@@ -1410,7 +1410,7 @@ final class SiunitxPackageTests: XCTestCase {
     func testPolarNumbers() {
         check([
             (#"\complexnum{1:30}"#, #"1\angle 30\mathrm{\degree }"#),
-            (#"\complexnum{1.5:-30.25}"#, #"1.5\angle -30.25\mathrm{\degree }"#),
+            (#"\complexnum{1.5:-30.25}"#, #"1.5\angle {-}30.25\mathrm{\degree }"#),
             (#"\complexnum{1e3:30}"#, #"1\times 10^{3}\angle 30\mathrm{\degree }"#),
             (#"\complexnum{1.2(3):30}"#, #"1.2(3)\angle 30\mathrm{\degree }"#),
             (#"\complexnum[separate-uncertainty]{1.2(3)e2:30}"#, #"(1.2\pm 0.3)\times 10^{2}\angle 30\mathrm{\degree }"#),
@@ -1421,7 +1421,7 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\complexnum[parse-numbers=false]{r:x}"#, #"r\angle x\mathrm{\degree }"#),
             (#"\complexnum[round-mode=places]{1.234:5.678}"#, #"1.23\angle 5.68\mathrm{\degree }"#),
             (#"\complexnum[exponent-mode=scientific]{123:456}"#, #"1.23\times 10^{2}\angle 4.56\times 10^{2}\mathrm{\degree }"#),
-            (#"\complexnum[print-implicit-plus]{1:30}"#, #"+1\angle +30\mathrm{\degree }"#),
+            (#"\complexnum[print-implicit-plus]{1:30}"#, #"+1\angle {+}30\mathrm{\degree }"#),
             (#"\complexqty{1:30}{\ohm}"#, #"1\angle 30\mathrm{\degree }\, \mathrm{\Omega }"#),
             (#"\complexqty[complex-angle-unit=radians]{1:0.5}{\ohm}"#, #"1\angle 0.5\, \mathrm{\Omega }"#),
             (#"\complexqty[prefix-mode=combine-exponent]{1e3:30}{\ohm}"#, #"1\angle 30\mathrm{\degree }\, \mathrm{k\Omega }"#),
@@ -1431,6 +1431,28 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\complexqty{1:30}{}"#, #"1\angle 30\mathrm{\degree }"#),
             (#"\complexqty{1:30}{\degree}"#, #"1\angle 30\mathrm{\degree \degree }"#),
         ])
+    }
+
+    /// The sign belongs to the phase, so it has no space around it. The widths of these results in lualatex are the same as
+    /// those of the package, except for the `<`, which has space only on one side there.
+    func testSignOfThePhase() {
+        check([
+            (#"\complexqty{1.5:-30.25}{\ohm}"#, #"1.5\angle {-}30.25\mathrm{\degree }\, \mathrm{\Omega }"#),
+            (#"\complexqty[complex-angle-unit=radians]{1.5:-0.5}{\ohm}"#, #"1.5\angle {-}0.5\, \mathrm{\Omega }"#),
+            (#"\complexnum[complex-angle-unit=radians]{1.5:-0.5}"#, #"1.5\angle {-}0.5"#),
+            (#"\complexnum{1:\pm30}"#, #"1\angle {\pm }30\mathrm{\degree }"#),
+            (#"\complexnum[parse-numbers=false]{1:-30}"#, #"1\angle {-}30\mathrm{\degree }"#),
+            (#"\complexnum[parse-numbers=false]{1:<30}"#, #"1\angle <30\mathrm{\degree }"#),
+            (#"\complexnum[parse-numbers=false]{1:-x+y}"#, #"1\angle {-}x+y\mathrm{\degree }"#),
+            // The brackets are not supported in complex numbers. The package prints them without the sign
+            (#"\complexnum[bracket-negative-numbers]{1:-30}"#, #"1\angle {-}30\mathrm{\degree }"#),
+            // Elsewhere a sign after something else is a subtraction
+            (#"\complexnum{-1.5:-30}"#, #"-1.5\angle {-}30\mathrm{\degree }"#),
+            (#"x\num{-1}"#, "x-1"),
+            (#"x\complexnum{-1:30}"#, #"x-1\angle 30\mathrm{\degree }"#),
+        ])
+        let atoms = MTMathListBuilder.build(fromString: #"x\num{-1}\complexnum{1:-1}"#)?.finalized.atoms
+        XCTAssertEqual(atoms?.filter { $0.nucleus == "\u{2212}" }.map { $0.type }, [.binaryOperator, .ordinary])
     }
 
     /// The package loses the comparator, the unit, or the product sign, or adds brackets in wrong places, so the results
