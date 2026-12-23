@@ -1369,7 +1369,7 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\complexnum[output-complex-root=j]{1+2i}"#, "1+2j"),
             (#"\complexnum[print-complex-unity]{1+i}"#, #"1+1\mathrm{i}"#),
             (#"\complexnum[print-complex-unity]{-i}"#, #"-1\mathrm{i}"#),
-            (#"\complexnum[separate-uncertainty]{1.2(3)+4.5(6)i}"#, #"1.2\pm 0.3+4.5\pm 0.6\mathrm{i}"#),
+            (#"\complexnum[separate-uncertainty]{1.2(3)+4.5(6)i}"#, #"1.2\pm 0.3+(4.5\pm 0.6)\mathrm{i}"#),
             (#"\complexnum[bracket-ambiguous-numbers=false]{1+2ie3}"#, #"1+2\mathrm{i}\times 10^{3}"#),
             (#"\complexnum[exponent-mode=scientific]{100+2000i}"#, #"(0.100+2.000\mathrm{i})\times 10^{3}"#),
             (#"\complexnum[exponent-mode=scientific]{2000+100i}"#, #"(2.000+0.100\mathrm{i})\times 10^{3}"#),
@@ -1402,7 +1402,7 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\complexqty[parse-numbers=false]{x+yi}{\ohm}"#, #"x+yi\, \mathrm{\Omega }"#),
             (#"\complexqty{10+3i}{\per\second}"#, #"(10+3\mathrm{i})\, \mathrm{s}^{-1}"#),
             (#"\complexqty[per-mode=symbol]{10+3i}{\per\second}"#, #"(10+3\mathrm{i})/\mathrm{s}"#),
-            (#"\complexqty[separate-uncertainty]{1.2(3)+4.5(6)i}{\ohm}"#, #"(1.2\pm 0.3+4.5\pm 0.6\mathrm{i})\, \mathrm{\Omega }"#),
+            (#"\complexqty[separate-uncertainty]{1.2(3)+4.5(6)i}{\ohm}"#, #"(1.2\pm 0.3+(4.5\pm 0.6)\mathrm{i})\, \mathrm{\Omega }"#),
         ])
     }
 
@@ -1459,8 +1459,8 @@ final class SiunitxPackageTests: XCTestCase {
     /// are ours.
     func testComplexNumbersThatThePackageGetsWrong() {
         check([
-            (#"\complexnum[separate-uncertainty]{1.2(3)+4.5(6)ie2}"#, #"(1.2\pm 0.3+4.5\pm 0.6\mathrm{i})\times 10^{2}"#),
-            (#"\complexnum[separate-uncertainty]{1.2(3)+1(6)i}"#, #"1.2\pm 0.3+1\pm 6\mathrm{i}"#),
+            (#"\complexnum[separate-uncertainty]{1.2(3)+4.5(6)ie2}"#, #"(1.2\pm 0.3+(4.5\pm 0.6)\mathrm{i})\times 10^{2}"#),
+            (#"\complexnum[separate-uncertainty]{1.2(3)+1(6)i}"#, #"1.2\pm 0.3+(1\pm 6)\mathrm{i}"#),
             (#"\complexnum[bracket-negative-numbers]{-1-2i}"#, #"-1-2\mathrm{i}"#),
             (#"\complexnum[print-zero-exponent]{1+2i}"#, #"(1+2\mathrm{i})\times 10^{0}"#),
             (#"\complexnum[print-unity-mantissa=false]{1+1ie3}"#, #"(1+\mathrm{i})\times 10^{3}"#),
@@ -1803,5 +1803,25 @@ final class SiunitxPackageTests: XCTestCase {
                            "The power '\(power)' of a unit of siunitx has too many digits")
             check([("\\unit{\\metre\\tothe{\(power)}}", "\\mathrm{m}^{\(power)}")])
         }
+    }
+
+    /// Brackets show that the imaginary unit belongs to the number and to its uncertainty. The package writes them only
+    /// in front of a power of ten.
+    func testImaginaryPartsWithAnUncertainty() {
+        func check(_ options: String, _ number: String, _ expected: String) {
+            self.check([("\\complexnum[separate-uncertainty\(options)]{\(number)}", expected)])
+        }
+        check("", "4.5(6)i", #"(4.5\pm 0.6)\mathrm{i}"#)
+        check("", "-4.5(6)i", #"-(4.5\pm 0.6)\mathrm{i}"#)
+        check("", "4.5(6)ie2", #"((4.5\pm 0.6)\mathrm{i})\times 10^{2}"#)
+        check("", "1.2(3)-4.5(6)i", #"1.2\pm 0.3-(4.5\pm 0.6)\mathrm{i}"#)
+        check(",complex-root-position=before-number", "4.5(6)i", #"\mathrm{i}(4.5\pm 0.6)"#)
+        check(",complex-root-position=before-number", "1.2(3)+4.5(6)i", #"1.2\pm 0.3+\mathrm{i}(4.5\pm 0.6)"#)
+        check(",bracket-ambiguous-numbers=false", "1.2(3)+4.5(6)i", #"1.2\pm 0.3+4.5\pm 0.6\mathrm{i}"#)
+        self.check([
+            (#"\complexqty[separate-uncertainty]{4.5(6)i}{\ohm}"#, #"(4.5\pm 0.6)\mathrm{i}\, \mathrm{\Omega }"#),
+            (#"\complexnum{1.2(3)+4.5(6)i}"#, #"1.2(3)+4.5(6)\mathrm{i}"#),
+            (#"\complexnum{1+4.5(6)(2)i}"#, #"1+(4.5\pm 0.6\pm 0.2)\mathrm{i}"#),
+        ])
     }
 }

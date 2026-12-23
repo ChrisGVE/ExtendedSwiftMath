@@ -167,7 +167,8 @@ extension MTSiunitxFormatter {
         return try self.joined(atoms + exponent, unit)
     }
 
-    /// Writes a number with the imaginary unit, which can stand on both sides of the digits.
+    /// Writes a number with the imaginary unit, which can stand on both sides of the digits. Without brackets, the
+    /// imaginary unit in 4.5 ± 0.6 i would seem to belong only to the uncertainty, and in i 4.5 ± 0.6 only to the number.
     private func imaginary(_ number: MTSiunitxNumber) throws -> [MTMathAtom] {
         let root = try self.latex(options.complexRoot)
         let signs = self.signs(of: number)
@@ -177,8 +178,9 @@ extension MTSiunitxFormatter {
             && number.uncertainties.isEmpty
         var formatter = self
         formatter.options.printsMantissaPlus = false
-        let atoms = isOne && !options.printsComplexUnity ? [] : try formatter.parts(of: digits).atoms
-        return signs.comparator + signs.sign + (options.complexRootPosition == .afterNumber ? atoms + root : root + atoms)
+        var parts = isOne && !options.printsComplexUnity ? NumberParts() : try formatter.parts(of: digits)
+        if !parts.tolerance.isEmpty && options.bracketsAmbiguousNumbers { parts.addBrackets() }
+        return signs.comparator + signs.sign + (options.complexRootPosition == .afterNumber ? parts.atoms + root : root + parts.atoms)
     }
 
     /// Gives both parts the larger one of their exponents.
