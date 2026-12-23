@@ -1738,4 +1738,20 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\num[parse-numbers=false]{\text{a--b\ensuremath{x}}y''}"#, #"\mathrm{a\textendash bx}y^{\prime \prime }"#),
         ])
     }
+
+    /// The parts of a unit can end with a command that has no space behind it.
+    func testCommandsInFrontOfLetters() {
+        check([
+            (#"\DeclareSIPrefix\mymicro{\mu}{-6}\unit{\mymicro\metre}"#, #"\mathrm{\mu m}"#),
+            (#"\DeclareSIPrefix\mymicro{\mu}{-6}\unit{\mymicro\metre\squared}"#, #"\mathrm{\mu m}^{2}"#),
+            (#"\DeclareSIPrefix\mymicro{\mu}{-6}\qty[prefix-mode=combine-exponent]{1e-6}{\metre}"#, #"1\, \mathrm{\mu m}"#),
+            (#"\DeclareSIUnit\foo{\Omega}\unit[qualifier-mode=combine]{\foo\of{a}}"#, #"\mathrm{\Omega a}"#),
+            (#"\DeclareSIUnit\foo{\Omega}\unit{\foo m}"#, #"\mathrm{\Omega m}"#),
+            (#"\unit[per-mode=symbol,per-symbol-script-correction=\mu,per-symbol=p]{\metre\squared\per\second}"#,
+             #"\mathrm{m}^{2}\mu p\mathrm{s}"#),
+            (#"\unit[per-mode=repeated-symbol,per-symbol=\mu]{\metre\per\second\per\kelvin}"#, #"\mathrm{m}\mu \mathrm{s}\mu \mathrm{K}"#),
+            (#"\unit[qualifier-mode=phrase,qualifier-phrase=\mu]{\metre\of{a}}"#, #"\mathrm{m}\mu \mathrm{a}"#),
+            (#"\num[exponent-product=\mu,exponent-base=a]{1e2}"#, #"1\mu a^{2}"#),
+        ])
+    }
 }

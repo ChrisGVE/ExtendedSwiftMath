@@ -349,7 +349,17 @@ extension MTSiunitxFormatter {
         return try self.latex(of: units)
     }
 
-    private func roman(_ text: String) -> String { "\\mathrm{\(text)}" }
+    private func roman(_ parts: String...) -> String { "\\mathrm{\(self.connected(parts))}" }
+
+    /// Puts parts of LaTeX behind each other. A space ends the name of a command if letters follow it.
+    private func connected(_ parts: [String]) -> String {
+        parts.reduce(into: "") { latex, part in
+            let name = latex.reversed().prefix { $0.isLetter }
+            let isCommand = !name.isEmpty && latex.dropLast(name.count).reversed().prefix { $0 == "\\" }.count % 2 == 1
+            if isCommand, let next = part.first, next.isLetter || next == "*" { latex += " " }
+            latex += part
+        }
+    }
 
     private func latex(of units: [MTSiunitxUnit]) throws -> String {
         var mode = builder.mathMode == .display ? options.displayPerMode : options.inlinePerMode
@@ -381,17 +391,17 @@ extension MTSiunitxFormatter {
         if result.isEmpty { result = "1" }
         if mode == .fraction { return "\\frac{\(result)}{\(product)}" }
         let hasBrackets = options.bracketsUnitDenominator && denominator.count > 1
-        return result + (endsWithScript ? options.perSymbolScriptCorrection : "") + options.perSymbol
-            + (hasBrackets ? "(\(product))" : product)
+        let symbol = self.connected([endsWithScript ? options.perSymbolScriptCorrection : "", options.perSymbol])
+        return result + symbol + (hasBrackets ? "(\(product))" : product)
     }
 
     private func latex(of unit: MTSiunitxUnit, withPositivePower isPositive: Bool) throws -> String {
-        var latex = self.roman(unit.prefix + unit.symbol)
+        var latex = self.roman(unit.prefix, unit.symbol)
         if let qualifier = unit.qualifier {
             switch options.qualifierMode {
             case .subscript: latex += "_{\(self.roman(qualifier))}"
             case .bracket: latex += "(\(self.roman(qualifier)))"
-            case .combine: latex = self.roman(unit.prefix + unit.symbol + qualifier)
+            case .combine: latex = self.roman(unit.prefix, unit.symbol, qualifier)
             case .phrase:
                 latex += options.qualifierPhrase + self.roman(qualifier)
                 if unit.power != nil { latex = "(\(latex))" }
