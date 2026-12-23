@@ -169,6 +169,12 @@ struct MTCommandTables {
         return accent
     }
 
+    /// The shortest name of an accent with this character that is as wide as the given one.
+    func name(of accent: MTAccent) -> String? {
+        let names = accents.keys.filter { accents[$0] == accent.nucleus && self.accent(withName: $0)?.isWide == accent.isWide }
+        return names.min { ($0.count, $0) < ($1.count, $1) }
+    }
+
     /// A new boundary atom.
     func boundary(forDelimiter name: String) -> MTMathAtom? {
         delimiters[name].map { MTMathAtom(type: .boundary, value: $0) }
@@ -189,8 +195,10 @@ struct MTCommandTables {
         var new = package.aliases.filter { package.accents[$0.key] == nil && package.commands[$0.key] == nil }
         // Leaving one out brings back the older alias of that name, so start again each time. The older aliases have no
         // circle of their own, so this ends when each circle has lost a new alias. Sorted, to get the same result always.
-        while let name = new.keys.sorted().first(where: { Self.isInCircle($0, of: aliases.merging(new) { $1 }) }) {
+        var merged = aliases.merging(new) { $1 }
+        while let name = new.keys.sorted().first(where: { Self.isInCircle($0, of: merged) }) {
             new[name] = nil
+            merged[name] = aliases[name]
         }
         return new
     }

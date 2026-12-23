@@ -709,11 +709,8 @@ public class MTMathAtomFactory {
      function. */
     public static func accentName(_ accent: MTAccent) -> String? {
         let tables = MTPackageRegistry.tables
-        guard let name = tables.accentNames[accent.nucleus] else { return nil }
-        guard accent.isWide else { return name }
-        // The wide accents share their character with the others (e.g. widehat and hat).
-        let wide = tables.accents.keys.filter { tables.accents[$0] == accent.nucleus && tables.accent(withName: $0)!.isWide }
-        return wide.min() ?? name
+        // Accents can share a character (e.g. hat and widehat), and a package can have replaced one of them.
+        return tables.name(of: accent) ?? MTCommandTables.base.name(of: accent) ?? tables.accentNames[accent.nucleus]
     }
     
     /** Creates a new boundary atom for the given delimiter name. If the delimiter name

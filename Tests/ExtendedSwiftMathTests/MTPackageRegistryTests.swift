@@ -340,7 +340,25 @@ final class MTPackageRegistryTests: XCTestCase {
         XCTAssertEqual(self.parse(#"\changing"#), #"Invalid command \changing"#)
     }
 
+    func testManyAliases() {
+        let aliases = (0..<3000).reduce(into: ["leq": "le"]) { $0["alias" + String($1, radix: 2).map { $0 == "0" ? "a" : "b" }.joined()] = "alpha" }
+        MTPackageRegistry.load(MTPackage(name: "many", aliases: aliases))
+        let start = Date()
+        XCTAssertEqual(self.parse(#"\aliasbab\leq"#), "α≤")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2, "The time must not grow with the square of the number")
+    }
+
     // MARK: - Writing LaTeX
+
+    /// Of two accents with the same character, one can be replaced.
+    func testWritingAReplacedAccentKeepsItsWidth() {
+        for (name, other) in [("hat", "widehat"), ("widehat", "hat"), ("tilde", "widetilde"), ("widetilde", "tilde")] {
+            let list = MTMathListBuilder.build(fromString: "\\\(name){e}\\\(other){f}")
+            MTPackageRegistry.load(MTPackage(name: "p", commands: [name: .atom { _, _ in nil }]))
+            XCTAssertEqual(MTMathListBuilder.mathListToString(list), "\\\(name){e}\\\(other){f}")
+            MTPackageRegistry.unload(MTPackage(name: "p"))
+        }
+    }
 
     /// Lists outlive the packages that they were parsed with.
     func testWritingAfterAChange() throws {
