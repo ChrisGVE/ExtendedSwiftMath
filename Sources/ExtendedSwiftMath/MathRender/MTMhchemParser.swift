@@ -18,8 +18,11 @@ final class MTMhchemSource {
     /// For each opening brace the index of its closing one. The argument was read up to the brace
     /// that closes it, so its own braces are balanced.
     private let closingBraces: [Int: Int]
+    /// What the commands in the formula mean.
+    let tables: MTCommandTables
 
-    init(_ string: String) {
+    init(_ string: String, tables: MTCommandTables = MTPackageRegistry.tables) {
+        self.tables = tables
         var text = [Character]()
         for character in string {
             switch character {
@@ -100,7 +103,7 @@ final class MTMhchemSource {
 
     /// Parses a part that is written in TeX instead of the chemical notation.
     func tex(_ range: Range<Int>) -> [MTMathAtom] {
-        var builder = MTMathListBuilder(string: String(text[range]))
+        var builder = MTMathListBuilder(string: String(text[range]), tables: tables)
         let list = builder.buildInternal(false)
         if builder.hasCharacters {
             builder.setError(.mismatchBraces, message: "Mismatched braces: \(builder.string)")
@@ -271,7 +274,7 @@ struct MTMhchemParser {
 
     static func emptyAtom() -> MTMathAtom { MTMathAtom(type: .ordinary, value: "") }
 
-    static func symbol(_ name: String) -> MTMathAtom { MTMathAtomFactory.atom(forLatexSymbol: name)! }
+    static func symbol(_ name: String) -> MTMathAtom { MTCommandTables.base.atom(forSymbol: name)! }
 
     static func ordinarySymbol(_ name: String) -> MTMathAtom {
         MTMathAtom(type: .ordinary, value: symbol(name).nucleus)
@@ -720,7 +723,7 @@ struct MTMhchemParser {
         var i = index + 1
         while i < end, source.text[i].isASCIILetter { i += 1 }
         let name = String(source.text[index + 1 ..< i])
-        guard greekLetters.contains(name), let atom = MTMathAtomFactory.atom(forLatexSymbol: name) else { return nil }
+        guard greekLetters.contains(name), let atom = source.tables.atom(forSymbol: name) else { return nil }
         atom.fontStyle = .roman
         if let group = source.group(at: i, before: end), group.isEmpty {
             i += 2

@@ -15,6 +15,8 @@ import Foundation
 /// `\end`, `\limits` and `\nolimits`.
 ///
 /// A change applies to the formulas parsed after it, on all threads. Load packages before showing the first formula.
+/// Formulas that are parsed already keep their atoms. `mathListToString(_:)` writes them with the commands that are
+/// known at that moment, and leaves out the accents and delimiters of packages that are no longer loaded.
 public enum MTPackageRegistry {
 
     /// The packages that are loaded from the start.
@@ -105,7 +107,12 @@ struct MTCommandTables {
         var names = [String: String]()
     }
 
+    /// What the library knows without packages. Its own code looks up atoms here, so that it does not depend on what
+    /// a package or the app has made of their names.
+    static let base = MTCommandTables(packages: [], added: AddedSymbols())
+
     private(set) var symbols = MTMathAtomFactory.baseLatexSymbols
+    /// The symbol or command that each alias stands for, which is never another alias.
     private(set) var aliases = MTMathAtomFactory.aliases
     private(set) var accents = MTMathAtomFactory.accents
     private(set) var delimiters = MTMathAtomFactory.delimiters
@@ -117,23 +124,78 @@ struct MTCommandTables {
     private(set) var delimiterNames = [String: String]()
 
     init(packages: [MTPackage], added: AddedSymbols) {
+        // An accent or delimiter that a package has replaced is still written with its name in the library.
+        nameAccentsAndDelimiters()
         for package in packages {
             define(package.symbols, in: \.symbols)
-            define(package.aliases, in: \.aliases)
+            // Sorted, because it can depend on the order which alias closes a circle
+            for (name, target) in package.aliases.sorted(by: { $0.key < $1.key }) where !leads(target, to: name) {
+                define([name: target], in: \.aliases)
+            }
             define(package.accents, in: \.accents)
             define(package.commands, in: \.commands)
             delimiters.merge(package.delimiters) { $1 }
         }
         define(added.atoms, in: \.symbols)
+        aliases = aliases.mapValues { resolved($0) }
 
         symbolNames = Self.shortestNames(symbols.lazy.map { (name: $0.key, value: $0.value.nucleus) })
         symbolNames.merge(added.names) { $1 }
-        accentNames = Self.shortestNames(accents.lazy.map { (name: $0.key, value: $0.value) })
-        delimiterNames = Self.shortestNames(delimiters.lazy.map { (name: $0.key, value: $0.value) })
+        nameAccentsAndDelimiters()
     }
+
+    // MARK: Lookups
 
     /// Whether the command is a symbol or an accent.
     func definesAtom(_ name: String) -> Bool { symbols[name] != nil || accents[name] != nil }
+
+    /// A new atom for a symbol or an alias of one.
+    func atom(forSymbol name: String) -> MTMathAtom? { symbols[aliases[name] ?? name]?.copy() }
+
+    /// A new accent without content.
+    func accent(withName name: String) -> MTAccent? {
+        guard let value = accents[name] else { return nil }
+        let accent = MTAccent(value: value)
+        // Mark stretchy arrow accents (\overleftarrow, \overrightarrow, \overleftrightarrow)
+        // These should stretch to match content width
+        // \vec is NOT stretchy - it should use a small fixed-size arrow
+        let stretchyAccents: Set<String> = ["overleftarrow", "overrightarrow", "overleftrightarrow"]
+        accent.isStretchy = stretchyAccents.contains(name)
+
+        // Mark wide accents (\widehat, \widetilde, \widecheck)
+        // These should stretch horizontally to cover content width
+        // \hat, \tilde, \check are NOT wide - they use fixed-size accents
+        let wideAccents: Set<String> = ["widehat", "widetilde", "widecheck"]
+        accent.isWide = wideAccents.contains(name)
+
+        return accent
+    }
+
+    /// A new boundary atom.
+    func boundary(forDelimiter name: String) -> MTMathAtom? {
+        delimiters[name].map { MTMathAtom(type: .boundary, value: $0) }
+    }
+
+    // MARK: Building
+
+    /// The end of a chain of aliases. `init` leaves out aliases that would close a circle, so there is one.
+    private func resolved(_ name: String) -> String {
+        var name = name
+        while let target = aliases[name] { name = target }
+        return name
+    }
+
+    /// Whether following the aliases from `start` passes `name`.
+    private func leads(_ start: String, to name: String) -> Bool {
+        var current: String? = start
+        while let step = current, step != name { current = aliases[step] }
+        return current != nil
+    }
+
+    private mutating func nameAccentsAndDelimiters() {
+        accentNames.merge(Self.shortestNames(accents.lazy.map { (name: $0.key, value: $0.value) })) { $1 }
+        delimiterNames.merge(Self.shortestNames(delimiters.lazy.map { (name: $0.key, value: $0.value) })) { $1 }
+    }
 
     /// Adds definitions to a table and removes what their names meant before.
     private mutating func define<Value>(_ definitions: [String: Value], in table: WritableKeyPath<Self, [String: Value]>) {

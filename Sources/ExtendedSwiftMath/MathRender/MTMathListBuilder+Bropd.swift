@@ -11,7 +11,7 @@ public extension MTPackage {
 
     /// The LaTeX `bropd` package: brackets that choose their kind, and derivatives. `\odd` and `\pdd` are not part of
     /// the original.
-    static let bropd = MTPackage(name: "bropd", commands: [
+    static let bropd = MTPackage(builtIn: "bropd", commands: [
         "br": .atom { $0.automaticBrackets($1) },
         "od": .atom { $0.ordinaryDerivative($1) },
         "odd": .atom { $0.higherDerivative($1) },

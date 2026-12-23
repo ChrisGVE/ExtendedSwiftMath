@@ -574,11 +574,11 @@ public class MTMathAtomFactory {
 	public static func atom(fromAccentedCharacter ch: Character) -> MTMathAtom? {
 		if let symbol = supportedAccentedCharacters[ch] {
 			// first handle any special characters
-			if let atom = atom(forLatexSymbol: symbol.0) {
+			if let atom = MTCommandTables.base.atom(forSymbol: symbol.0) {
 				return atom
 			}
 			
-			if let accent = MTMathAtomFactory.accent(withName: symbol.0) {
+			if let accent = MTCommandTables.base.accent(withName: symbol.0) {
 				// The command is an accent
 				let list = MTMathList()
 				let ch = Array(symbol.1)[0]
@@ -658,10 +658,8 @@ public class MTMathAtomFactory {
      If the latex symbol is unknown this will return nil. This supports LaTeX aliases as well.
      */
     public static func atom(forLatexSymbol name: String) -> MTMathAtom? {
-        let tables = MTPackageRegistry.tables
-        // A package can turn a symbol into a command. The library still needs the symbol for its own use.
-        let atom = tables.symbols[tables.aliases[name] ?? name] ?? baseLatexSymbols[name]
-        return atom?.copy()
+        // A package can turn a symbol into a command. The code of an app may still need the symbol.
+        MTPackageRegistry.tables.atom(forSymbol: name) ?? MTCommandTables.base.atom(forSymbol: name)
     }
     
     /** Finds the name of the LaTeX symbol name for the given atom. This function is a reverse
@@ -674,11 +672,12 @@ public class MTMathAtomFactory {
      */
     public static func latexSymbolName(for atom: MTMathAtom) -> String? {
         guard !atom.nucleus.isEmpty else { return nil }
-        guard let name = Self.textToLatexSymbolName[atom.nucleus] else { return nil }
-        if supportedLatexSymbols[name]?.type == atom.type { return name }
+        let tables = MTPackageRegistry.tables
+        guard let name = tables.symbolNames[atom.nucleus] else { return nil }
+        if tables.symbols[name]?.type == atom.type { return name }
         // Symbols can share a nucleus and differ only in type (e.g. triangle and bigtriangleup),
         // so prefer the one whose type matches the atom.
-        let sameType = supportedLatexSymbols.filter { $0.value.nucleus == atom.nucleus && $0.value.type == atom.type }
+        let sameType = tables.symbols.filter { $0.value.nucleus == atom.nucleus && $0.value.type == atom.type }
         return sameType.keys.min() ?? name
     }
     
@@ -703,23 +702,7 @@ public class MTMathAtomFactory {
      returns nil. The `innerList` of the returned `MTAccent` is nil.
      */
     public static func accent(withName name: String) -> MTAccent? {
-        if let accentValue = MTPackageRegistry.tables.accents[name] {
-            let accent = MTAccent(value: accentValue)
-            // Mark stretchy arrow accents (\overleftarrow, \overrightarrow, \overleftrightarrow)
-            // These should stretch to match content width
-            // \vec is NOT stretchy - it should use a small fixed-size arrow
-            let stretchyAccents: Set<String> = ["overleftarrow", "overrightarrow", "overleftrightarrow"]
-            accent.isStretchy = stretchyAccents.contains(name)
-
-            // Mark wide accents (\widehat, \widetilde, \widecheck)
-            // These should stretch horizontally to cover content width
-            // \hat, \tilde, \check are NOT wide - they use fixed-size accents
-            let wideAccents: Set<String> = ["widehat", "widetilde", "widecheck"]
-            accent.isWide = wideAccents.contains(name)
-
-            return accent
-        }
-        return nil
+        MTPackageRegistry.tables.accent(withName: name)
     }
     
     /** Returns the accent name for the given accent. This is the reverse of the above
@@ -735,10 +718,7 @@ public class MTMathAtomFactory {
      the has been renamed to '||'.
      */
     public static func boundary(forDelimiter name: String) -> MTMathAtom? {
-        if let delimValue = MTPackageRegistry.tables.delimiters[name] {
-            return MTMathAtom(type: .boundary, value: delimValue)
-        }
-        return nil
+        MTPackageRegistry.tables.boundary(forDelimiter: name)
     }
     
     /** Returns the delimiter name for a boundary atom. This is a reverse of the above function.
@@ -846,8 +826,8 @@ public class MTMathAtomFactory {
 
                 if delims.count == 2 {
                     let inner = MTInner()
-                    inner.leftBoundary = Self.boundary(forDelimiter: delims[0])
-                    inner.rightBoundary = Self.boundary(forDelimiter: delims[1])
+                    inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: delims[0])
+                    inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: delims[1])
                     inner.innerList = MTMathList(atoms: [table])
                     return inner
                 } else {
@@ -934,9 +914,9 @@ public class MTMathAtomFactory {
                 }
                 
                 let inner = MTInner()
-                inner.leftBoundary = Self.boundary(forDelimiter: "{")
-                inner.rightBoundary = Self.boundary(forDelimiter: ".")
-                let space = Self.atom(forLatexSymbol: ",")!
+                inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: "{")
+                inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: ".")
+                let space = MTCommandTables.base.atom(forSymbol: ",")!
                 
                 inner.innerList = MTMathList(atoms: [space, table])
                 

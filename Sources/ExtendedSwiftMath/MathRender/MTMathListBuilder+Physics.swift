@@ -10,7 +10,7 @@ import Foundation
 public extension MTPackage {
 
     /// The LaTeX `physics` package: Dirac notation, absolute values, vectors and derivatives.
-    static let physics = MTPackage(name: "physics", commands: [
+    static let physics = MTPackage(builtIn: "physics", commands: [
         "bra": bra, "ket": ket, "braket": braketCommand,
         "abs": absolute, "Abs": absolute, "abs*": absolute,
         "norm": norm, "Norm": norm, "norm*": norm,
@@ -21,7 +21,7 @@ public extension MTPackage {
     ])
 
     /// The commands of the LaTeX `braket` package whose bars grow with the content.
-    static let braket = MTPackage(name: "braket", commands: ["Bra": bra, "Ket": ket, "Braket": braketCommand])
+    static let braket = MTPackage(builtIn: "braket", commands: ["Bra": bra, "Ket": ket, "Braket": braketCommand])
 
     private static let bra = Command.atom { builder, _ in builder.delimited("langle", builder.buildInternal(true), "|") }
     private static let ket = Command.atom { builder, _ in builder.delimited("|", builder.buildInternal(true), "rangle") }
@@ -66,7 +66,7 @@ extension MTMathListBuilder {
             let list = MTMathList()
             for atom in content.atoms {
                 if Self.isBar(atom) {
-                    let bar = MTMathAtomFactory.boundary(forDelimiter: "|")!
+                    let bar = MTCommandTables.base.boundary(forDelimiter: "|")!
                     inner.middleDelimiters.append((index: list.atoms.count, delimiter: bar))
                 } else {
                     list.add(atom)
@@ -102,7 +102,7 @@ extension MTMathListBuilder {
         self.currentFontStyle = command.hasSuffix("*") ? .boldItalic : .bold
         defer { self.currentFontStyle = oldFontStyle }
         guard let content = self.requiredArgument(of: command) else { return nil }
-        let accent = MTMathAtomFactory.accent(withName: name)
+        let accent = MTCommandTables.base.accent(withName: name)
         accent?.innerList = content
         return accent
     }
@@ -157,7 +157,7 @@ extension MTMathListBuilder {
 
     /// The upright d of a derivative, or ∂ for a partial one.
     private static func differential(isPartial: Bool) -> MTMathAtom {
-        if isPartial { return MTMathAtomFactory.atom(forLatexSymbol: "partial")! }
+        if isPartial { return MTCommandTables.base.atom(forSymbol: "partial")! }
         let atom = MTMathAtomFactory.atom(forCharacter: "d")!
         atom.fontStyle = .roman
         return atom

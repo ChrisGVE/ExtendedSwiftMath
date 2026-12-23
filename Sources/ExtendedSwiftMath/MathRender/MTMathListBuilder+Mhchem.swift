@@ -10,7 +10,7 @@ import Foundation
 public extension MTPackage {
 
     /// The LaTeX `mhchem` package: chemical formulas with `\ce`, and quantities with units with `\pu`.
-    static let mhchem = MTPackage(name: "mhchem", commands: [
+    static let mhchem = MTPackage(builtIn: "mhchem", commands: [
         "ce": .list { $0.chemicalNotation(of: $1, parsedBy: MTMhchemParser.formula) },
         "pu": .list { $0.chemicalNotation(of: $1, parsedBy: MTMhchemUnitParser.quantity) },
     ])
@@ -22,7 +22,8 @@ extension MTMathListBuilder {
     /// error if it is invalid.
     fileprivate mutating func chemicalNotation(of command: String,
                                                parsedBy parse: (MTMhchemSource, Range<Int>) -> MTMathList?) -> MTMathList? {
-        guard let source = self.verbatimArgument(of: command).map({ MTMhchemSource($0) }) else { return nil }
+        guard let text = self.verbatimArgument(of: command) else { return nil }
+        let source = MTMhchemSource(text, tables: self.tables)
         let list = parse(source, 0 ..< source.text.count)
         if let error = source.error {
             if self.error == nil { self.error = error }

@@ -141,6 +141,35 @@ final class MTPackageRegistryTests: XCTestCase {
         XCTAssertEqual(list.atoms.map { $0.fontStyle }, [.bold, .defaultStyle])
     }
 
+    /// An atom that has a font style of its own keeps it.
+    func testFontStyleOfAnAtomIsKept() throws {
+        let real = MTMathAtom(type: .variable, value: "R")
+        real.fontStyle = .blackboard
+        MTPackageRegistry.load(MTPackage(name: "test", symbols: ["R": real], commands: ["C": .atom { _, _ in
+            let complex = MTMathAtom(type: .variable, value: "C")
+            complex.fontStyle = .blackboard
+            return complex
+        }]))
+        let list = try XCTUnwrap(MTMathListBuilder.build(fromString: #"\R\C x\mathbf{\R\C x}"#))
+        XCTAssertEqual(list.atoms.map { $0.fontStyle }, [.blackboard, .blackboard, .defaultStyle, .blackboard, .blackboard, .bold])
+    }
+
+    /// A command can return the same atoms every time.
+    func testStoredAtomsAreCopied() throws {
+        let atom = MTMathAtom(type: .ordinary, value: "k")
+        let list = MTMathList(atom: MTMathAtom(type: .ordinary, value: "l"))
+        let inner = MTInner()
+        inner.innerList = MTMathList(atom: MTMathAtom(type: .ordinary, value: "i"))
+        MTPackageRegistry.load(MTPackage(name: "test", commands: [
+            "konst": .atom { _, _ in atom }, "many": .list { _, _ in list }, "inner": .atom { _, _ in inner },
+        ]))
+        XCTAssertEqual(MTMathListBuilder.mathListToString(MTMathListBuilder.build(fromString: #"\konst^2\konst\many^2\many"#)), "k^{2}kl^{2}l")
+        XCTAssertEqual(MTMathListBuilder.mathListToString(MTMathListBuilder.build(fromString: #"\konst^{\konst}\many_{\many}"#)), "k^{k}l_{l}")
+        let inners = try XCTUnwrap(MTMathListBuilder.build(fromString: #"\inner\inner"#)).atoms.compactMap { $0 as? MTInner }
+        XCTAssertEqual(inners.count, 2)
+        XCTAssertFalse(inners[0].innerList === inners[1].innerList)
+    }
+
     func testPackageState() {
         MTPackageRegistry.load(MTPackage(name: "counter", commands: ["next": .atom { builder, _ in
             let count = (builder.packageState["counter"] as? Int ?? 0) + 1
@@ -208,10 +237,112 @@ final class MTPackageRegistryTests: XCTestCase {
         XCTAssertNotNil(MTMathListBuilder.build(fromString: #"\pdv{f}{x}\pmod{n}\ce{A...B}"#))
     }
 
+    /// The library uses accents, letters and delimiters of its own, whatever a package has made of their names.
+    func testPackagesDoNotChangeWhatTheLibraryUses() throws {
+        let names = ["vec", "hat", "acute", "o", "partial", "mod", ",", " ", "ldots", "times", "prime"]
+        let formulas = [#"\va{a}\vu{a}"#, "xéyøz", #"\pdv{f}{x}"#, #"a\pmod{n}"#, #"\begin{cases}a\\b\end{cases}"#, #"\text{a b}"#,
+                        #"\ce{A...B + C'}"#, #"\pu{1e3 m}"#, #"\br{x}\abs{x}\bra{x}\norm{x}\Braket{a|b}"#,
+                        #"\begin{pmatrix}a\end{pmatrix}\bigl( a"#]
+        func descriptions() throws -> [String] {
+            try formulas.map { latex in
+                let list = try XCTUnwrap(MTMathListBuilder.build(fromString: latex), latex)
+                return Self.outline(list)
+            }
+        }
+        let expected = try descriptions()
+        let delimiters = ["(", ")", "[", "]", "|", "||", ".", "langle", "rangle", "lbrace", "rbrace", "{"]
+            .reduce(into: [:]) { $0[$1] = "\u{2985}" }
+        MTPackageRegistry.load(MTPackage(name: "symbols", symbols: names.reduce(into: [:]) { $0[$1] = self.symbol("s") },
+                                         delimiters: delimiters))
+        // The delimiter after \bigl is written by the user, so it is the one of the package
+        XCTAssertEqual(try descriptions().dropLast(), expected.dropLast())
+        MTPackageRegistry.load(MTPackage(name: "commands", commands: names.reduce(into: [:]) { $0[$1] = .atom { _, _ in nil } }))
+        XCTAssertEqual(try descriptions().dropLast(), expected.dropLast())
+        MTPackageRegistry.load(MTPackage(name: "accents", accents: names.reduce(into: [:]) { $0[$1] = "\u{030A}" }))
+        XCTAssertEqual(try descriptions().dropLast(), expected.dropLast())
+    }
+
+    /// What a list contains, with accents and delimiters, independently of the names of commands.
+    private static func outline(_ list: MTMathList?) -> String {
+        (list?.atoms ?? []).map { atom in
+            var text = "\(atom.type) \(atom.nucleus) \(atom.fontStyle.rawValue)"
+            switch atom {
+            case let accent as MTAccent: text += outline(accent.innerList)
+            case let fraction as MTFraction: text += outline(fraction.numerator) + "/" + outline(fraction.denominator)
+            case let table as MTMathTable: text += table.cells.joined().map { outline($0) }.joined(separator: "&")
+            case let inner as MTInner:
+                let middles = inner.middleDelimiters.map { "\($0.index)\($0.delimiter.nucleus)" }.joined()
+                text += "\(inner.leftBoundary?.nucleus ?? "")\(outline(inner.innerList))\(inner.rightBoundary?.nucleus ?? "")\(middles)"
+            default: break
+            }
+            return "(\(text)^\(outline(atom.superScript))_\(outline(atom.subScript)))"
+        }.joined()
+    }
+
+    /// The names inside `\ce` are written by the user, so a package can change them.
+    func testReplacedSymbolInChemicalFormula() throws {
+        MTPackageRegistry.load(MTPackage(name: "test", symbols: ["alpha": self.symbol("s")], commands: [
+            "beta": .atom { _, _ in MTMathAtom(type: .ordinary, value: "c") },
+        ]))
+        XCTAssertEqual(self.parse(#"\ce{\alpha}"#), "s")
+        XCTAssertEqual(self.parse(#"\ce{\beta}"#), "c")
+    }
+
+    /// An alias follows its target when a package turns that into an alias.
+    func testAliasOfAnAlias() {
+        MTPackageRegistry.load(MTPackage(name: "arrows", aliases: ["rightarrow": "longrightarrow", "sim": "approx"]))
+        XCTAssertEqual(self.parse(#"\to\rightarrow\sim\thicksim"#), self.parse(#"\longrightarrow\longrightarrow\approx\approx"#))
+        MTPackageRegistry.load(MTPackage(name: "chain", symbols: ["d": self.symbol("d")], aliases: ["a": "b", "b": "c", "c": "d"]))
+        XCTAssertEqual(self.parse(#"\a\b\c"#), "ddd")
+    }
+
+    /// An alias that leads back to itself has no effect.
+    func testAliasesInACircle() {
+        MTPackageRegistry.load(MTPackage(name: "circle", aliases: ["leq": "le", "alpha": "alpha"]))
+        XCTAssertEqual(self.parse(#"\leq\le\alpha"#), "≤≤α")
+        MTPackageRegistry.load(MTPackage(name: "new", aliases: ["x": "y", "y": "x"]))
+        XCTAssertTrue(self.parse(#"\x"#).hasPrefix("Invalid command"))
+        XCTAssertTrue(self.parse(#"\y"#).hasPrefix("Invalid command"))
+    }
+
+    /// A change while a formula is parsed has no effect on the rest of that formula.
+    func testChangeWhileParsing() {
+        let package = MTPackage(name: "test", symbols: ["changing": self.symbol("1")], commands: [
+            "unloadall": .atom { _, _ in
+                MTPackageRegistry.loadedPackages = []
+                return MTMathAtom(type: .ordinary, value: "0")
+            },
+        ])
+        MTPackageRegistry.load(package)
+        XCTAssertEqual(self.parse(#"\changing\unloadall\changing\ce{A$\changing$}\left(\changing\right)"#), "101A1")
+        XCTAssertEqual(self.parse(#"\changing"#), #"Invalid command \changing"#)
+    }
+
+    // MARK: - Writing LaTeX
+
+    /// Lists outlive the packages that they were parsed with.
+    func testWritingAfterAChange() throws {
+        let package = MTPackage(name: "test", accents: ["ring": "\u{030A}"], delimiters: ["llparen": "\u{2985}"])
+        MTPackageRegistry.load(package)
+        let own = try XCTUnwrap(MTMathListBuilder.build(fromString: #"\ring{x}\left\llparen y\middle\llparen z\right\llparen"#))
+        let base = try XCTUnwrap(MTMathListBuilder.build(fromString: #"\bar{a}\left\lceil y\right\rceil"#))
+
+        MTPackageRegistry.unload(package)
+        MTPackageRegistry.load(MTPackage(name: "other", delimiters: ["lceil": "\u{2985}"], commands: ["bar": .atom { _, _ in nil }]))
+        XCTAssertEqual(MTMathListBuilder.mathListToString(base), #"\bar{a}\left\lceil y\right\rceil "#)
+
+        MTPackageRegistry.unload(MTPackage(name: "other"))
+        let written = MTMathListBuilder.mathListToString(own)
+        XCTAssertEqual(written, #"{x}\left. y\middle. z\right. "#)
+        XCTAssertNotNil(MTMathListBuilder.build(fromString: written))
+    }
+
     func testAddedSymbolWinsOverPackages() {
         // Unlike a package, an added symbol cannot be removed, so use names that no other test needs.
         MTMathAtomFactory.add(latexSymbol: "registrytest", value: self.symbol("added"))
         MTPackageRegistry.load(MTPackage(name: "test", symbols: ["registrytest": self.symbol("package")]))
+        XCTAssertEqual(self.parse(#"\registrytest"#), "added")
+        MTPackageRegistry.load(MTPackage(name: "command", commands: ["registrytest": .atom { _, _ in nil }]))
         XCTAssertEqual(self.parse(#"\registrytest"#), "added")
         MTPackageRegistry.loadedPackages = []
         XCTAssertEqual(self.parse(#"\registrytest"#), "added")

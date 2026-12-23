@@ -25,26 +25,35 @@ import Foundation
 ///         }])
 ///
 /// All names are without the backslash. A name consists of letters, and can have an asterisk at the end.
-public struct MTPackage {
+public struct MTPackage: @unchecked Sendable { // The atoms are only read: each use gets a copy.
 
     /// Parses a command of a package. It is called when the name of the command has been read, and reads the arguments
     /// from the builder. The second parameter is the name, so that one closure can serve several commands.
-    /// To report an error, it calls `setError(_:)` of the builder and returns nil.
-    public enum Command {
-        /// A command that gives one atom. The atom gets the current font style.
-        case atom((inout MTMathListBuilder, String) -> MTMathAtom?)
+    /// To report an error, it calls `setError(_:)` of the builder and returns nil. It can run on any thread.
+    public enum Command: Sendable {
+        /// A command that gives one atom. The atom gets the current font style, unless it has one of its own.
+        case atom(@Sendable (inout MTMathListBuilder, String) -> MTMathAtom?)
         /// A command that gives several atoms, so that a line can break between them. They keep their own font styles,
         /// and a script after the command belongs to the last one.
-        case list((inout MTMathListBuilder, String) -> MTMathList?)
+        case list(@Sendable (inout MTMathListBuilder, String) -> MTMathList?)
+
+        /// The same command, but its closure can return the same atoms every time.
+        fileprivate var copyingResult: Command {
+            switch self {
+            case .atom(let build): return .atom { build(&$0, $1)?.copy() }
+            case .list(let build): return .list { MTMathList(build(&$0, $1)) }
+            }
+        }
     }
 
     /// The name identifies the package: there is only one loaded package of each name.
     public let name: String
     /// The packages that are loaded before this one.
     public let dependencies: [MTPackage]
-    /// Commands without arguments that stand for one atom. Each use gets a copy of the atom.
+    /// Commands without arguments that stand for one atom. Each use gets a copy of the atom, in the current font style
+    /// unless the atom has one of its own.
     public let symbols: [String: MTMathAtom]
-    /// Other names for symbols and commands. The value cannot be an alias itself.
+    /// Other names for symbols and commands. An alias that leads back to itself has no effect.
     public let aliases: [String: String]
     /// The combining character of each accent.
     public let accents: [String: String]
@@ -63,6 +72,19 @@ public struct MTPackage {
         self.aliases = aliases
         self.accents = accents
         self.delimiters = delimiters
+        self.commands = commands.mapValues { $0.copyingResult }
+    }
+
+    /// A package of the library. Its commands always return new atoms. Copying those would make the time for nested
+    /// commands quadratic.
+    init(builtIn name: String, symbols: [String: MTMathAtom] = [:], aliases: [String: String] = [:],
+         commands: [String: Command] = [:]) {
+        self.name = name
+        self.dependencies = []
+        self.symbols = symbols
+        self.aliases = aliases
+        self.accents = [:]
+        self.delimiters = [:]
         self.commands = commands
     }
 }

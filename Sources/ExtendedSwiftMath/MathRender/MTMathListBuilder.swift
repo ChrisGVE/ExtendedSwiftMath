@@ -95,6 +95,8 @@ public struct MTMathListBuilder {
     /// What a package keeps while a formula is parsed, by the name of the package.
     public var packageState = [String: Any]()
     var mathMode: MathMode = .display
+    /// What each command means. It stays the same while a formula is parsed, also if packages are loaded meanwhile.
+    let tables: MTCommandTables
 
     /** Contains any error that occurred during parsing. */
     var error:NSError?
@@ -234,8 +236,9 @@ public struct MTMathListBuilder {
         "Biggm": 2.2,
     ]
 
-    init(string: String) {
+    init(string: String, tables: MTCommandTables = MTPackageRegistry.tables) {
         self.error = nil
+        self.tables = tables
         self.string = string
         self.currentCharIndex = string.startIndex
         self.currentFontStyle = .defaultStyle
@@ -476,7 +479,7 @@ public struct MTMathListBuilder {
                         return nil
                     }
                     guard let delim = self.readDelimiter(),
-                          let boundary = MTMathAtomFactory.boundary(forDelimiter: delim) else {
+                          let boundary = tables.boundary(forDelimiter: delim) else {
                         self.setError(.invalidDelimiter, message: "Invalid delimiter following \\middle")
                         return nil
                     }
@@ -495,7 +498,6 @@ public struct MTMathListBuilder {
                 }
                 
                 // From here on, packages can define what a command means.
-                let tables = MTPackageRegistry.tables
                 command = tables.aliases[command] ?? command
                 if case .list(let build)? = tables.commands[command] {
                     guard let result = build(&self, command) else {
@@ -558,7 +560,7 @@ public struct MTMathListBuilder {
                 }
             } else if spacesAllowed && char == " " {
                 // If spaces are allowed then spaces do not need escaping with a \ before being used.
-                atom = MTMathAtomFactory.atom(forLatexSymbol: " ")
+                atom = MTCommandTables.base.atom(forSymbol: " ")
             } else if spacesAllowed && char == "-" {
                 // In text this is a hyphen, not a minus sign.
                 atom = MTMathAtom(type: .ordinary, value: "-")
@@ -578,7 +580,8 @@ public struct MTMathListBuilder {
             }
             
             assert(atom != nil, "Atom shouldn't be nil")
-            atom?.fontStyle = currentFontStyle
+            // An atom of a package can have a font style of its own.
+            if atom?.fontStyle == .defaultStyle { atom?.fontStyle = currentFontStyle }
             list.add(atom)
             prevAtom = atom
             
@@ -671,12 +674,12 @@ public struct MTMathListBuilder {
                         } else if frac.isContinuedFraction {
                             // Generate \cfrac with optional alignment
                             if frac.alignment != "c" {
-                                str += "\\cfrac[\(frac.alignment)]{\(mathListToString(frac.numerator!))}{\(mathListToString(frac.denominator!))}"
+                                str += "\\cfrac[\(frac.alignment)]{\(mathListToString(frac.numerator))}{\(mathListToString(frac.denominator))}"
                             } else {
-                                str += "\\cfrac{\(mathListToString(frac.numerator!))}{\(mathListToString(frac.denominator!))}"
+                                str += "\\cfrac{\(mathListToString(frac.numerator))}{\(mathListToString(frac.denominator))}"
                             }
                         } else if frac.hasRule {
-                            str += "\\frac{\(mathListToString(frac.numerator!))}{\(mathListToString(frac.denominator!))}"
+                            str += "\\frac{\(mathListToString(frac.numerator))}{\(mathListToString(frac.denominator))}"
                         } else {
                             let command: String
                             if frac.leftDelimiter.isEmpty && frac.rightDelimiter.isEmpty {
@@ -690,16 +693,16 @@ public struct MTMathListBuilder {
                             } else {
                                 command = "atopwithdelims\(frac.leftDelimiter)\(frac.rightDelimiter)"
                             }
-                            str += "{\(mathListToString(frac.numerator!)) \\\(command) \(mathListToString(frac.denominator!))}"
+                            str += "{\(mathListToString(frac.numerator)) \\\(command) \(mathListToString(frac.denominator))}"
                         }
                     }
                 } else if atom.type == .radical {
                     str += "\\sqrt"
                     if let rad = atom as? MTRadical {
                         if rad.degree != nil {
-                            str += "[\(mathListToString(rad.degree!))]"
+                            str += "[\(mathListToString(rad.degree))]"
                         }
-                        str += "{\(mathListToString(rad.radicand!))}"
+                        str += "{\(mathListToString(rad.radicand))}"
                     }
                 } else if atom.type == .inner {
                     if let inner = atom as? MTInner {
@@ -715,7 +718,7 @@ public struct MTMathListBuilder {
                             // splitting the typesetter performs in makeLeftRight).
                             let middles = inner.middleDelimiters.sorted { $0.index < $1.index }
                             if middles.isEmpty {
-                                str += mathListToString(inner.innerList!)
+                                str += mathListToString(inner.innerList)
                             } else {
                                 let allAtoms = inner.innerList?.atoms ?? []
                                 var segStart = 0
@@ -740,7 +743,7 @@ public struct MTMathListBuilder {
                                 str += "\\right. "
                             }
                         } else {
-                            str += "{\(mathListToString(inner.innerList!))}"
+                            str += "{\(mathListToString(inner.innerList))}"
                         }
                     }
                 } else if atom.type == .table {
@@ -781,16 +784,18 @@ public struct MTMathListBuilder {
                 } else if atom.type == .overline {
                     if let overline = atom as? MTOverLine {
                         str += "\\overline"
-                        str += "{\(mathListToString(overline.innerList!))}"
+                        str += "{\(mathListToString(overline.innerList))}"
                     }
                 } else if atom.type == .underline {
                     if let underline = atom as? MTUnderLine {
                         str += "\\underline"
-                        str += "{\(mathListToString(underline.innerList!))}"
+                        str += "{\(mathListToString(underline.innerList))}"
                     }
                 } else if atom.type == .accent {
                     if let accent = atom as? MTAccent {
-                        str += "\\\(MTMathAtomFactory.accentName(accent)!){\(mathListToString(accent.innerList!))}"
+                        // Without a name, the package of the accent is not loaded any more.
+                        let command = MTMathAtomFactory.accentName(accent).map { "\\\($0)" } ?? ""
+                        str += "\(command){\(mathListToString(accent.innerList))}"
                     }
                 } else if atom.type == .overUnder {
                     if let overUnder = atom as? MTOverUnder {
@@ -861,7 +866,7 @@ public struct MTMathListBuilder {
                         str += "{\(mathListToString(arrow.overScript))}"
                     }
                 } else if atom.type == .largeOperator {
-                    let op = atom as! MTLargeOperator
+                    let op = atom as? MTLargeOperator ?? MTLargeOperator(value: atom.nucleus, limits: false)
                     if let command = MTMathAtomFactory.latexSymbolName(for: atom),
                        let originalOp = MTMathAtomFactory.atom(forLatexSymbol: command) as? MTLargeOperator {
                         str += "\\\(command) "
@@ -918,11 +923,11 @@ public struct MTMathListBuilder {
                 }
 
                 if atom.superScript != nil {
-                    str += "^{\(mathListToString(atom.superScript!))}"
+                    str += "^{\(mathListToString(atom.superScript))}"
                 }
                 
                 if atom.subScript != nil {
-                    str += "_{\(mathListToString(atom.subScript!))}"
+                    str += "_{\(mathListToString(atom.subScript))}"
                 }
             }
         }
@@ -932,6 +937,8 @@ public struct MTMathListBuilder {
         return str
     }
     
+    /// The delimiter as it is written after `\left`. It is a dot, which stands for no delimiter, if the package that
+    /// defines it is not loaded any more.
     public static func delimToString(delim: MTMathAtom) -> String {
         if let command = MTMathAtomFactory.getDelimiterName(of: delim) {
             let singleChars = [ "(", ")", "[", "]", "<", ">", "|", ".", "/"]
@@ -943,14 +950,14 @@ public struct MTMathListBuilder {
                 return "\\\(command)"
             }
         }
-        return ""
+        return delim.type == .boundary ? "." : ""
     }
     
     mutating func atomForCommand(_ command:String) -> MTMathAtom? {
-        if let atom = MTPackageRegistry.tables.symbols[command] {
+        if let atom = tables.symbols[command] {
             return atom.copy()
         }
-        if let accent = MTMathAtomFactory.accent(withName: command) {
+        if let accent = tables.accent(withName: command) {
             // The command is an accent
             accent.innerList = self.buildInternal(true)
             return accent;
@@ -1159,7 +1166,7 @@ public struct MTMathListBuilder {
                 // as "a" are rejected (they would force-unwrap to a crash during
                 // typesetting). See also the bare-brace rejection above.
                 if trimmed.count == 1,
-                   MTMathAtomFactory.boundary(forDelimiter: trimmed)?.nucleus == trimmed {
+                   tables.boundary(forDelimiter: trimmed)?.nucleus == trimmed {
                     return (trimmed, true)
                 }
                 return ("", false)
@@ -1329,13 +1336,13 @@ public struct MTMathListBuilder {
         } else if command == "pmod" {
             // A pmod command has 1 argument - creates (mod n)
             let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "(")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: ")")
+            inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: "(")
+            inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: ")")
 
             let innerList = MTMathList()
 
             // Add the "mod" operator (upright text)
-            let modOperator = MTMathAtomFactory.atom(forLatexSymbol: "mod")!
+            let modOperator = MTCommandTables.base.atom(forSymbol: "mod")!
             innerList.add(modOperator)
 
             // Add medium space between "mod" and argument (6mu)
@@ -1370,7 +1377,7 @@ public struct MTMathListBuilder {
                 self.setError(.missingDelimiter, message: errorMessage)
                 return nil
             }
-            let boundary = MTMathAtomFactory.boundary(forDelimiter: delim!)
+            let boundary = tables.boundary(forDelimiter: delim!)
             if boundary == nil {
                 let errorMessage = "Invalid delimiter for \\\(command): \(delim!)"
                 self.setError(.invalidDelimiter, message: errorMessage)
@@ -1387,15 +1394,15 @@ public struct MTMathListBuilder {
 
             if isLeft {
                 inner.leftBoundary = boundary
-                inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: ".")
+                inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: ".")
             } else if isRight {
-                inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: ".")
+                inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: ".")
                 inner.rightBoundary = boundary
             } else {
                 // For \big, \Big, \bigg, \Bigg and \bigm variants, use the delimiter on both sides
                 // but with empty inner content - it's just a sized delimiter
                 inner.leftBoundary = boundary
-                inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: ".")
+                inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: ".")
             }
 
             inner.innerList = MTMathList()
@@ -1690,22 +1697,22 @@ public struct MTMathListBuilder {
         } else if command == "bra" {
             // Dirac bra notation: \bra{psi} -> ⟨psi|
             let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "langle")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "|")
+            inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: "langle")
+            inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: "|")
             inner.innerList = self.buildInternal(true)
             return inner
         } else if command == "ket" {
             // Dirac ket notation: \ket{psi} -> |psi⟩
             let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "|")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "rangle")
+            inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: "|")
+            inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: "rangle")
             inner.innerList = self.buildInternal(true)
             return inner
         } else if command == "braket" {
             // Dirac braket notation: \braket{phi}{psi} -> ⟨phi|psi⟩
             let inner = MTInner()
-            inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "langle")
-            inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "rangle")
+            inner.leftBoundary = MTCommandTables.base.boundary(forDelimiter: "langle")
+            inner.rightBoundary = MTCommandTables.base.boundary(forDelimiter: "rangle")
             let phi = self.buildInternal(true)
             let psi = self.buildInternal(true)
             let content = MTMathList()
@@ -1931,7 +1938,7 @@ public struct MTMathListBuilder {
             self.setError(.missingDelimiter, message:errorMessage)
             return nil
         }
-        let boundary = MTMathAtomFactory.boundary(forDelimiter: delim!)
+        let boundary = tables.boundary(forDelimiter: delim!)
         if boundary == nil {
             let errorMessage = "Invalid delimiter for \(delimiterType): \(delim!)"
             self.setError(.invalidDelimiter, message:errorMessage)

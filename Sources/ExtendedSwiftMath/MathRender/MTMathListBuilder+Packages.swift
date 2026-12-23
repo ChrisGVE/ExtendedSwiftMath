@@ -78,8 +78,8 @@ extension MTMathListBuilder {
     /// Puts the content between two delimiters. They grow with the content if `stretches`.
     func delimited(_ left: String, _ content: MTMathList?, _ right: String, stretches: Bool = true) -> MTInner {
         let inner = MTInner()
-        let leftBoundary = MTMathAtomFactory.boundary(forDelimiter: left)
-        let rightBoundary = MTMathAtomFactory.boundary(forDelimiter: right)
+        let leftBoundary = MTCommandTables.base.boundary(forDelimiter: left)
+        let rightBoundary = MTCommandTables.base.boundary(forDelimiter: right)
         if stretches {
             inner.leftBoundary = leftBoundary
             inner.rightBoundary = rightBoundary

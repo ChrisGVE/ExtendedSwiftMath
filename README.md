@@ -700,6 +700,9 @@ MTPackageRegistry.load(sets)  // \set{x \in \R} works from now on
 A command reads its arguments with `requiredArgument(of:)`, `optionalArgument()` (in square brackets) and
 `verbatimArgument(of:)` (the text, not parsed). It reports a mistake with `setError(_:)` and returns nil.
 
+Symbols and `.atom` commands take the font style around them, such as that of `\mathbf`, unless the atom has a
+`fontStyle` of its own.
+
 If several packages define a command, the one loaded last wins, also over the commands of the library. Loading a package
 again makes it the last one, and unloading it brings back what it had replaced:
 
@@ -709,8 +712,9 @@ MTPackageRegistry.loadedPackages = [.amssymb, sets]  // exactly these
 ```
 
 A symbol that was added with `MTMathAtomFactory.add(latexSymbol:value:)` always wins. The structure of a formula
-(`\left`, `\right`, `\middle`, `\over`, `\\`, `\limits`) cannot be replaced. A change applies to all formulas parsed after
-it, so load packages before you show the first one.
+(`\left`, `\right`, `\middle`, `\over`, `\\`, `\limits`) cannot be replaced. The built-in commands do not depend on
+yours: a new meaning of `\partial` leaves the one in `\pdv` as it is. A change applies to all formulas parsed after it, so
+load packages before you show the first one.
 
 ##### Content Insets
 The `MTMathUILabel` has `contentInsets` for finer control of placement of the
