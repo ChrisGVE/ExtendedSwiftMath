@@ -1110,4 +1110,366 @@ final class SiunitxPackageTests: XCTestCase {
             XCTAssertNil(self.error(formula), open)
         }
     }
+
+    // MARK: - Lists, products, ranges and complex numbers
+
+    func testLists() {
+        check([
+            (#"\numlist{1;2;3}"#, #"1,\  2\  \mathrm{and}\  3"#),
+            (#"\numlist{1;2}"#, #"1\  \mathrm{and}\  2"#),
+            (#"\numlist{1}"#, "1"),
+            (#"\numlist{}"#, ""),
+            (#"\numlist{1;;2; ;3}"#, #"1,\  2\  \mathrm{and}\  3"#),
+            (#"\numlist{10;30;50;70}"#, #"10,\  30,\  50\  \mathrm{and}\  70"#),
+            (#"\numlist[list-separator=\,]{10;30;50}"#, #"10\, 30\  \mathrm{and}\  50"#),
+            (#"\numlist[list-exponents=combine]{5e3;7e3;9e3;1e4}"#, #"5,\  7,\  9\  \mathrm{and}\  10\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine-bracket]{5e3;7e3;9e3;1e4}"#, #"(5,\  7,\  9\  \mathrm{and}\  10)\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine-bracket]{5;7}"#, #"5\  \mathrm{and}\  7"#),
+            (#"\numlist[list-exponents=combine-bracket]{5e3}"#, #"5\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine]{0;1e3}"#, #"0\  \mathrm{and}\  1000"#),
+            (#"\numlist[parse-numbers=false]{x;y;z}"#, #"x,\  y\  \mathrm{and}\  z"#),
+            (#"\numlist[exponent-mode=scientific,list-exponents=combine]{100;2000;30}"#,
+             #"1.00,\  20.00\  \mathrm{and}\  0.30\times 10^{2}"#),
+            (#"\numlist[round-mode=places]{1.234;2.345}"#, #"1.23\  \mathrm{and}\  2.35"#),
+            (#"\numlist{-1;2}^2"#, #"-1\  \mathrm{and}\  2^{2}"#),
+            (#"\numlist{<1e3;>2e3}"#, #"{<}1\times 10^{3}\  \mathrm{and}\  {>}2\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine]{1e3;0}"#, #"1\  \mathrm{and}\  0\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine]{1.2;3.4e2}"#, #"1.2\  \mathrm{and}\  340"#),
+            (#"\numlist[print-zero-exponent]{1;2}"#, #"1\times 10^{0}\  \mathrm{and}\  2\times 10^{0}"#),
+            (#"\numlist[list-exponents=combine,tight-spacing]{1e3;2e3}"#, #"1\  \mathrm{and}\  2{\times }10^{3}"#),
+            (#"\numlist[drop-exponent]{1e3;2e3}"#, #"1\  \mathrm{and}\  2"#),
+            (#"\numlist[list-exponents=combine,exponent-mode=fixed,fixed-exponent=1]{1e3;2e3}"#,
+             #"100\  \mathrm{and}\  200\times 10^{1}"#),
+            (#"\numlist[list-exponents=combine-bracket,list-open-bracket=\lbrace,list-close-bracket=\rbrace]{5e3;7e3}"#,
+             #"\{ 5\  \mathrm{and}\  7\} \times 10^{3}"#),
+        ])
+    }
+
+    func testListsOfQuantities() {
+        check([
+            (#"\qtylist{1;2;3}{\metre}"#, #"1\, \mathrm{m},\  2\, \mathrm{m}\  \mathrm{and}\  3\, \mathrm{m}"#),
+            (#"\qtylist{1}{\metre}"#, #"1\, \mathrm{m}"#),
+            (#"\qtylist{}{\metre}"#, ""),
+            (#"\qtylist[list-units=single]{}{\metre}"#, ""),
+            (#"\qtylist{1;2}{}"#, #"1\  \mathrm{and}\  2"#),
+            (#"\qtylist[list-units=single]{1;2}{}"#, #"1\  \mathrm{and}\  2"#),
+            (#"\qtylist[list-units=bracket]{2;4;6}{\tesla}"#, #"(2,\  4\  \mathrm{and}\  6)\, \mathrm{T}"#),
+            (#"\qtylist[list-units=bracket]{2}{\tesla}"#, #"(2)\, \mathrm{T}"#),
+            (#"\qtylist[list-units=single]{2;4;6}{\tesla}"#, #"2,\  4\  \mathrm{and}\  6\, \mathrm{T}"#),
+            (#"\qtylist[list-units=repeat]{2;4;6}{\tesla}"#, #"2\, \mathrm{T},\  4\, \mathrm{T}\  \mathrm{and}\  6\, \mathrm{T}"#),
+            (#"\qtylist[list-units=bracket,list-exponents=combine]{2e3;4e3}{\tesla}"#,
+             #"(2\  \mathrm{and}\  4)\times 10^{3}\, \mathrm{T}"#),
+            (#"\qtylist[list-units=bracket,list-exponents=combine-bracket]{2e3;4e3}{\tesla}"#,
+             #"(2\  \mathrm{and}\  4)\times 10^{3}\, \mathrm{T}"#),
+            (#"\qtylist[list-units=single,list-exponents=combine]{2e3;4e3}{\tesla}"#,
+             #"2\  \mathrm{and}\  4\times 10^{3}\, \mathrm{T}"#),
+            (#"\qtylist[list-units=single,list-exponents=combine-bracket]{2e3;4e3}{\tesla}"#,
+             #"(2\  \mathrm{and}\  4)\times 10^{3}\, \mathrm{T}"#),
+            (#"\qtylist[list-units=repeat,list-exponents=combine]{2e3;4e3}{\tesla}"#,
+             #"2\times 10^{3}\, \mathrm{T}\  \mathrm{and}\  4\times 10^{3}\, \mathrm{T}"#),
+            (#"\qtylist[list-units=bracket]{2e3;4e3}{\tesla}"#, #"(2\times 10^{3}\  \mathrm{and}\  4\times 10^{3})\, \mathrm{T}"#),
+            (#"\qtylist[separate-uncertainty]{1.2(1);3.4(5)}{\metre}"#,
+             #"(1.2\pm 0.1)\, \mathrm{m}\  \mathrm{and}\  (3.4\pm 0.5)\, \mathrm{m}"#),
+            (#"\qtylist[separate-uncertainty,separate-uncertainty-units=repeat]{1.2(1);3.4(5)}{\metre}"#,
+             #"(1.2\pm 0.1)\, \mathrm{m}\  \mathrm{and}\  (3.4\pm 0.5)\, \mathrm{m}"#),
+            (#"\qtylist[separate-uncertainty,list-units=single]{1.2(1);3.4(5)}{\metre}"#,
+             #"1.2\pm 0.1\  \mathrm{and}\  3.4\pm 0.5\, \mathrm{m}"#),
+            (#"\qtylist[separate-uncertainty]{1.2(1)e3;3.4(5)}{\metre}"#,
+             #"(1.2\pm 0.1)\times 10^{3}\, \mathrm{m}\  \mathrm{and}\  (3.4\pm 0.5)\, \mathrm{m}"#),
+            (#"\qtylist{1;2}{\degree}"#, #"1\mathrm{\degree }\  \mathrm{and}\  2\mathrm{\degree }"#),
+            (#"\qtylist[list-units=single,per-mode=symbol]{1;2}{\per\second}"#, #"1\  \mathrm{and}\  2/\mathrm{s}"#),
+            (#"\qtylist[parse-numbers=false]{x;y}{\metre}"#, #"x\, \mathrm{m}\  \mathrm{and}\  y\, \mathrm{m}"#),
+            (#"\qtylist[parse-numbers=false,list-units=single]{x;y}{\metre}"#, #"x\  \mathrm{and}\  y\, \mathrm{m}"#),
+            (#"\qtylist[parse-numbers=false,list-units=bracket]{x;y}{\metre}"#, #"(x\  \mathrm{and}\  y)\, \mathrm{m}"#),
+            (#"\qtylist[list-units=single,quantity-product=\cdot]{1;2}{\metre}"#, #"1\  \mathrm{and}\  2\cdot \mathrm{m}"#),
+        ])
+    }
+
+    /// A common prefix comes from the first number, and the others change to the same power of ten.
+    func testListsWithPrefixes() {
+        check([
+            (#"\qtylist[prefix-mode=combine-exponent]{1e3;2e3;3e3}{\metre}"#,
+             #"1\, \mathrm{km},\  2\, \mathrm{km}\  \mathrm{and}\  3\, \mathrm{km}"#),
+            (#"\qtylist[prefix-mode=combine-exponent]{1e3;2e4}{\metre}"#, #"1\, \mathrm{km}\  \mathrm{and}\  20\, \mathrm{km}"#),
+            (#"\qtylist[prefix-mode=combine-exponent,list-units=single]{1e3;2e4}{\metre}"#,
+             #"1\  \mathrm{and}\  20\, \mathrm{km}"#),
+            (#"\qtylist[prefix-mode=combine-exponent,list-units=bracket]{1e3;2e4}{\metre}"#,
+             #"(1\  \mathrm{and}\  20)\, \mathrm{km}"#),
+            (#"\qtylist[prefix-mode=combine-exponent,list-independent-prefix]{1e3;2e-3}{\metre}"#,
+             #"1\, \mathrm{km}\  \mathrm{and}\  2\, \mathrm{mm}"#),
+            (#"\qtylist[prefix-mode=combine-exponent,list-independent-prefix,list-units=single]{1e3;2e-3;3}{\metre}"#,
+             #"1\, \mathrm{km},\  2\, \mathrm{mm}\  \mathrm{and}\  3\, \mathrm{m}"#),
+            (#"\qtylist[prefix-mode=extract-exponent,list-units=single]{1}{\kilo\metre}"#, #"1\times 10^{3}\, \mathrm{m}"#),
+            (#"\qtylist[prefix-mode=extract-exponent,list-units=single]{1;2}{\metre}"#, #"1\  \mathrm{and}\  2\, \mathrm{m}"#),
+        ])
+    }
+
+    func testProducts() {
+        check([
+            (#"\numproduct{1 x 2}"#, #"1{}\times {}2"#),
+            (#"\numproduct{1x2x3}"#, #"1{}\times {}2{}\times {}3"#),
+            (#"\numproduct{4}"#, "4"),
+            (#"\numproduct{-1 x -2}"#, #"-1{}\times {}-2"#),
+            (#"\numproduct[product-mode=phrase]{1 x 2 x 3}"#, #"1\  \mathrm{by}\  2\  \mathrm{by}\  3"#),
+            (#"\numproduct[product-symbol=\cdot]{1 x 2}"#, #"1{}\cdot {}2"#),
+            (#"\numproduct[product-symbol=*]{1 x 2}"#, "1{}*{}2"),
+            (#"\numproduct[product-phrase=\text{ BY },product-mode=phrase]{5 x 100 x 2}"#,
+             #"5\mathrm{\  BY\  }100\mathrm{\  BY\  }2"#),
+            (#"\numproduct[product-exponents=combine]{5e3 x 7e3}"#, #"5{}\times {}7\times 10^{3}"#),
+            (#"\numproduct[product-exponents=combine-bracket]{5e3 x 7e3}"#, #"(5{}\times {}7)\times 10^{3}"#),
+            (#"\numproduct{1.2(3) x 4}"#, #"1.2(3){}\times {}4"#),
+            (#"\qtyproduct{2 x 3 x 4}{\metre}"#, #"2\, \mathrm{m}{}\times {}3\, \mathrm{m}{}\times {}4\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=single]{2 x 3 x 4}{\metre}"#, #"2{}\times {}3{}\times {}4\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=power]{2 x 3 x 4}{\metre}"#, #"2{}\times {}3{}\times {}4\, \mathrm{m}^{3}"#),
+            (#"\qtyproduct[product-units=bracket]{2 x 3 x 4}{\metre}"#, #"(2{}\times {}3{}\times {}4)\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=brackets]{2 x 3 x 4}{\metre}"#, #"(2{}\times {}3{}\times {}4)\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=bracket-power]{2 x 3 x 4}{\metre}"#, #"(2{}\times {}3{}\times {}4)\, \mathrm{m}^{3}"#),
+            (#"\qtyproduct[product-units=power]{2 x 3}{\metre\per\second\squared}"#,
+             #"2{}\times {}3\, \mathrm{m}^{2}\, \mathrm{s}^{-4}"#),
+            (#"\qtyproduct[product-units=power]{2}{\metre}"#, #"2\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=power,prefix-mode=combine-exponent]{2e3 x 3e3}{\metre}"#,
+             #"2{}\times {}3\, \mathrm{km}^{2}"#),
+            (#"\qtyproduct[product-units=power,product-exponents=combine]{2e3 x 3e3}{\metre}"#,
+             #"2{}\times {}3\times 10^{3}\, \mathrm{m}^{2}"#),
+            (#"\qtyproduct[product-units=power]{2 x 3}{m}"#, #"2{}\times {}3\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=bracket-power,parse-numbers=false]{x x y}{\metre}"#, #"(y)\, \mathrm{m}"#),
+            (#"\qtyproduct[product-mode=phrase]{2 x 3}{\metre}"#, #"2\, \mathrm{m}\  \mathrm{by}\  3\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=bracket-power,product-exponents=combine]{2e3 x 3e3}{\metre}"#,
+             #"(2{}\times {}3)\times 10^{3}\, \mathrm{m}^{2}"#),
+            (#"\qtyproduct[product-units=power,prefix-mode=extract-exponent]{2 x 3}{\kilo\gram}"#,
+             #"2{}\times {}3\, \mathrm{kg}^{2}"#),
+            (#"\numproduct[parse-numbers=false]{a x b}"#, #"a{}\times {}b"#),
+            (#"\qtyproduct{2 x 3}{\degree}"#, #"2\mathrm{\degree }{}\times {}3\mathrm{\degree }"#),
+        ])
+    }
+
+    func testRanges() {
+        check([
+            (#"\numrange{5}{100}"#, #"5\  \mathrm{to}\  100"#),
+            (#"\numrange{5}{}"#, "5"),
+            (#"\numrange{}{}"#, ""),
+            (#"\numrange[range-exponents=combine]{5e3}{7e3}"#, #"5\  \mathrm{to}\  7\times 10^{3}"#),
+            (#"\numrange[range-exponents=combine-bracket]{5e3}{7e3}"#, #"(5\  \mathrm{to}\  7)\times 10^{3}"#),
+            (#"\qtyrange{10}{12}{\hertz}"#, #"10\, \mathrm{Hz}\  \mathrm{to}\  12\, \mathrm{Hz}"#),
+            (#"\qtyrange[range-units=single]{2}{4}{\degreeCelsius}"#, #"2\  \mathrm{to}\  4\, \mathrm{\degree C}"#),
+            (#"\qtyrange[range-units=bracket]{2}{4}{\degreeCelsius}"#, #"(2\  \mathrm{to}\  4)\, \mathrm{\degree C}"#),
+            (#"\qtyrange[range-units=repeat]{2}{4}{\degreeCelsius}"#,
+             #"2\, \mathrm{\degree C}\  \mathrm{to}\  4\, \mathrm{\degree C}"#),
+            (#"\qtyrange[prefix-mode=combine-exponent]{1e3}{2e3}{\metre}"#, #"1\, \mathrm{km}\  \mathrm{to}\  2\, \mathrm{km}"#),
+            (#"\qtyrange[prefix-mode=combine-exponent,range-independent-prefix]{1}{2e3}{\metre}"#,
+             #"1\, \mathrm{m}\  \mathrm{to}\  2\, \mathrm{km}"#),
+        ])
+    }
+
+    /// The options of a command are stronger than those of the unit here, other than for one quantity.
+    func testOptionsOfTheUnitOfSeveralNumbers() {
+        check([
+            (#"\qtylist[quantity-product=\quad]{1;2}{\degree}"#,
+             #"1\quad \mathrm{\degree }\  \mathrm{and}\  2\quad \mathrm{\degree }"#),
+            (#"\qtylist[quantity-product=\quad,list-units=single]{1;2}{\degree}"#, #"1\  \mathrm{and}\  2\quad \mathrm{\degree }"#),
+            (#"\qtylist[inter-unit-product=\cdot]{1;2}{\kWh}"#, #"1\, \mathrm{kWh}\  \mathrm{and}\  2\, \mathrm{kWh}"#),
+            (#"\qtyrange[prefix-mode=combine-exponent]{65e-0}{+152e-8}{\degree}"#,
+             #"65\mathrm{\degree }\  \mathrm{to}\  0.000\, 001\, 52\mathrm{\degree }"#),
+            (#"\qtyrange[prefix-mode=combine-exponent,range-independent-prefix]{65e3}{+152e3}{\degree}"#,
+             #"65\times 10^{3}\mathrm{\degree }\  \mathrm{to}\  152\times 10^{3}\mathrm{\degree }"#),
+            (#"\complexqty[quantity-product=\quad]{1+i}{\degree}"#, #"(1+\mathrm{i})\quad \mathrm{\degree }"#),
+            (#"\complexqty[prefix-mode=combine-exponent]{1+ie3}{\degree}"#, #"(1+\mathrm{i})\mathrm{k\degree }"#),
+            (#"\complexqty[quantity-product=\quad]{1:30}{\degree}"#, #"1\angle 30\mathrm{\degree }\quad \mathrm{\degree }"#),
+        ])
+    }
+
+    /// Without commands the words are text, as in a paragraph. In a formula the package takes them as variables and leaves
+    /// out the spaces.
+    func testWordsBetweenNumbers() {
+        check([
+            (#"\numlist[list-final-separator={, }]{10;30;50}"#, #"10,\  30,\  50"#),
+            (#"\numrange[range-phrase=--]{5}{100}"#, #"5\textendash 100"#),
+            (#"\numrange[range-phrase=\text{--}]{5}{100}"#, #"5\mathrm{\textendash }100"#),
+            (#"\numrange[range-open-phrase={from }]{5}{100}"#, #"\mathrm{from}\  5\  \mathrm{to}\  100"#),
+            (#"\numrange[range-open-phrase={from }]{5}{}"#, "5"),
+            (#"\numrange[range-exponents=combine-bracket,range-open-phrase={from }]{5e3}{7e3}"#,
+             #"\mathrm{from}\  (5\  \mathrm{to}\  7)\times 10^{3}"#),
+            (#"\qtyrange[range-units=bracket,range-open-phrase={from }]{2}{4}{\degreeCelsius}"#,
+             #"(\mathrm{from}\  2\  \mathrm{to}\  4)\, \mathrm{\degree C}"#),
+            (#"\qtyrange[range-units=bracket,range-exponents=combine,range-open-phrase={from }]{2e3}{4e3}{\degreeCelsius}"#,
+             #"\mathrm{from}\  (2\  \mathrm{to}\  4)\times 10^{3}\, \mathrm{\degree C}"#),
+            (#"\numrange[range-phrase=\text{ -- }]{5}{100}"#, #"5\mathrm{\  \textendash \  }100"#),
+            (#"\numrange[range-phrase={\text{a--b-c}}]{5}{100}"#, #"5\mathrm{a\textendash b\text{-}c}100"#),
+            (#"\qtyrange[range-phrase=\text{ und },range-open-phrase=\text{zwischen }]{2}{4}{\metre}"#,
+             #"\mathrm{zwischen\  }2\, \mathrm{m\  und\  }4\, \mathrm{m}"#),
+            (#"\numlist[list-pair-separator=\text{ or }]{10;30}"#, #"10\mathrm{\  or\  }30"#),
+        ])
+    }
+
+    /// The package loses the exponent of a single number, changes the values of the others, or adds brackets only to the
+    /// first one, so the results are ours.
+    func testListsThatThePackageGetsWrong() {
+        check([
+            (#"\numlist[list-exponents=combine,print-unity-mantissa=false]{1e3;2e3}"#, #"1\  \mathrm{and}\  2\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine,separate-uncertainty]{1.2(1)e3;2.3(4)e3}"#,
+             #"(1.2\pm 0.1)\  \mathrm{and}\  (2.3\pm 0.4)\times 10^{3}"#),
+            (#"\qtylist[prefix-mode=combine-exponent]{1e3}{\metre}"#, #"1\, \mathrm{km}"#),
+            (#"\qtylist[prefix-mode=extract-exponent]{1;2}{\kilo\metre}"#,
+             #"1\times 10^{3}\, \mathrm{m}\  \mathrm{and}\  2\times 10^{3}\, \mathrm{m}"#),
+            (#"\qtylist[prefix-mode=extract-exponent,list-units=single]{1;2}{\kilo\metre}"#,
+             #"1\  \mathrm{and}\  2\times 10^{3}\, \mathrm{m}"#),
+            (#"\qtylist[prefix-mode=extract-exponent,list-units=bracket]{1;2}{\kilo\metre}"#,
+             #"(1\  \mathrm{and}\  2)\times 10^{3}\, \mathrm{m}"#),
+            (#"\qtyproduct[product-units=power,prefix-mode=extract-exponent]{2 x 3}{\kilo\metre}"#,
+             #"2{}\times {}3\times 10^{6}\, \mathrm{m}^{2}"#),
+            (#"\qtyproduct[product-units=power,prefix-mode=extract-exponent]{2e3 x 3e2}{\kilo\metre}"#,
+             #"2{}\times {}0.3\times 10^{12}\, \mathrm{m}^{2}"#),
+            (#"\qtyproduct[product-units=power,prefix-mode=extract-exponent,exponent-mode=scientific]{20 x 30}{\kilo\metre}"#,
+             #"2.0{}\times {}3.0\times 10^{8}\, \mathrm{m}^{2}"#),
+            (#"\numlist[list-exponents=combine]{e3;e4}"#, #"1\  \mathrm{and}\  10\times 10^{3}"#),
+            (#"\numlist[list-exponents=combine,print-zero-exponent]{1;2}"#, #"1\  \mathrm{and}\  2\times 10^{0}"#),
+            (#"\qtylist[prefix-mode=combine-exponent]{1e3;2e4}{m}"#,
+             #"1\times 10^{3}\, \mathrm{m}\  \mathrm{and}\  20\times 10^{3}\, \mathrm{m}"#),
+            (#"\complexqty[inter-unit-product=\cdot]{1}{\kWh}"#, #"1\, \mathrm{kWh}"#),
+        ])
+    }
+
+    func testComplexNumbers() {
+        check([
+            (#"\complexnum{1+2i}"#, #"1+2\mathrm{i}"#),
+            (#"\complexnum{1+i2}"#, #"1+2\mathrm{i}"#),
+            (#"\complexnum{1 - 2 j}"#, #"1-2\mathrm{i}"#),
+            (#"\complexnum{i}"#, #"\mathrm{i}"#),
+            (#"\complexnum{-i}"#, #"-\mathrm{i}"#),
+            (#"\complexnum{+i}"#, #"\mathrm{i}"#),
+            (#"\complexnum{2i}"#, #"2\mathrm{i}"#),
+            (#"\complexnum{1}"#, "1"),
+            (#"\complexnum{}"#, ""),
+            (#"\complexnum{1+i}"#, #"1+\mathrm{i}"#),
+            (#"\complexnum{1-i}"#, #"1-\mathrm{i}"#),
+            (#"\complexnum{-1.5-2.5i}"#, #"-1.5-2.5\mathrm{i}"#),
+            (#"\complexnum{1+2ie3}"#, #"(1+2\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum{2ie3}"#, #"(2\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum{ie3}"#, #"(\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum{1e3}"#, #"1\times 10^{3}"#),
+            (#"\complexnum{<1+2i}"#, #"{<}1+2\mathrm{i}"#),
+            (#"\complexnum{\pm1\pm2i}"#, #"\pm 1\pm 2\mathrm{i}"#),
+            (#"\complexnum{1\pm i}"#, #"1\pm \mathrm{i}"#),
+            (#"\complexnum{12345.6789+98765i}"#, #"12\, 345.6789+98\, 765\mathrm{i}"#),
+            (#"\complexnum{1.2(3)+4.5(6)i}"#, #"1.2(3)+4.5(6)\mathrm{i}"#),
+            (#"\complexnum{1.2(3)+4.5(6)ie2}"#, #"(1.2(3)+4.5(6)\mathrm{i})\times 10^{2}"#),
+            (#"\complexnum{0+0i}"#, #"0+0\mathrm{i}"#),
+            (#"\complexnum{1-0i}"#, #"1+0\mathrm{i}"#),
+            (#"2\complexnum{1+2i}^2"#, #"21+2\mathrm{i}^{2}"#),
+        ])
+    }
+
+    func testComplexOptions() {
+        check([
+            (#"\complexnum[complex-root-position=before-number]{1+2i}"#, #"1+\mathrm{i}2"#),
+            (#"\complexnum[complex-root-position=before-number]{67-0.9i}"#, #"67-\mathrm{i}0.9"#),
+            (#"\complexnum[complex-root-position=before-number]{i}"#, #"\mathrm{i}"#),
+            (#"\complexnum[complex-root-position=before-number]{2ie2}"#, #"(\mathrm{i}2)\times 10^{2}"#),
+            (#"\complexnum[output-complex-root=\text{j}]{1+2i}"#, #"1+2\mathrm{j}"#),
+            (#"\complexnum[output-complex-root=j]{1+2i}"#, "1+2j"),
+            (#"\complexnum[print-complex-unity]{1+i}"#, #"1+1\mathrm{i}"#),
+            (#"\complexnum[print-complex-unity]{-i}"#, #"-1\mathrm{i}"#),
+            (#"\complexnum[separate-uncertainty]{1.2(3)+4.5(6)i}"#, #"1.2\pm 0.3+4.5\pm 0.6\mathrm{i}"#),
+            (#"\complexnum[bracket-ambiguous-numbers=false]{1+2ie3}"#, #"1+2\mathrm{i}\times 10^{3}"#),
+            (#"\complexnum[exponent-mode=scientific]{100+2000i}"#, #"(0.100+2.000\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum[exponent-mode=scientific]{2000+100i}"#, #"(2.000+0.100\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum[exponent-mode=scientific]{2000i}"#, #"(2.000\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum[exponent-mode=engineering,round-mode=places]{12345+1.23456i}"#, #"(12.35+0.00\mathrm{i})\times 10^{3}"#),
+            (#"\complexnum[exponent-mode=fixed,fixed-exponent=2]{123+456i}"#, #"(1.23+4.56\mathrm{i})\times 10^{2}"#),
+            (#"\complexnum[print-implicit-plus]{1+2i}"#, #"+1+2\mathrm{i}"#),
+            (#"\complexnum[retain-explicit-plus]{+1+2i}"#, #"+1+2\mathrm{i}"#),
+            (#"\complexnum[parse-numbers=false]{x+yi}"#, "x+yi"),
+            (#"\complexnum[drop-exponent]{1+2ie3}"#, #"1+2\mathrm{i}"#),
+            (#"\complexnum[retain-negative-zero]{1-0i}"#, #"1-0\mathrm{i}"#),
+        ])
+    }
+
+    func testComplexQuantities() {
+        check([
+            (#"\complexqty{1+2i}{\ohm}"#, #"(1+2\mathrm{i})\, \mathrm{\Omega }"#),
+            (#"\complexqty{2i}{\ohm}"#, #"2\mathrm{i}\, \mathrm{\Omega }"#),
+            (#"\complexqty{}{\ohm}"#, ""),
+            (#"\complexqty{1+2i}{}"#, #"1+2\mathrm{i}"#),
+            (#"\complexqty{1+2ie3}{\ohm}"#, #"(1+2\mathrm{i})\times 10^{3}\, \mathrm{\Omega }"#),
+            (#"\complexqty[prefix-mode=combine-exponent]{1+2ie3}{\ohm}"#, #"(1+2\mathrm{i})\, \mathrm{k\Omega }"#),
+            (#"\complexqty[prefix-mode=combine-exponent]{2ie3}{\ohm}"#, #"2\mathrm{i}\, \mathrm{k\Omega }"#),
+            (#"\complexqty[prefix-mode=combine-exponent,exponent-mode=engineering]{1234+2i}{\ohm}"#,
+             #"(1.234+0.002\mathrm{i})\, \mathrm{k\Omega }"#),
+            (#"\complexqty[prefix-mode=extract-exponent]{1+2i}{\kilo\ohm}"#, #"(1+2\mathrm{i})\times 10^{3}\, \mathrm{\Omega }"#),
+            (#"\complexqty[prefix-mode=extract-exponent]{2i}{\kilo\ohm}"#, #"(2\mathrm{i})\times 10^{3}\, \mathrm{\Omega }"#),
+            (#"\complexqty[bracket-ambiguous-numbers=false]{1+2i}{\ohm}"#, #"(1+2\mathrm{i})\, \mathrm{\Omega }"#),
+            (#"\complexqty{1+2i}{\degree}"#, #"(1+2\mathrm{i})\mathrm{\degree }"#),
+            (#"\complexqty[parse-numbers=false]{x+yi}{\ohm}"#, #"x+yi\, \mathrm{\Omega }"#),
+            (#"\complexqty{10+3i}{\per\second}"#, #"(10+3\mathrm{i})\, \mathrm{s}^{-1}"#),
+            (#"\complexqty[per-mode=symbol]{10+3i}{\per\second}"#, #"(10+3\mathrm{i})/\mathrm{s}"#),
+            (#"\complexqty[separate-uncertainty]{1.2(3)+4.5(6)i}{\ohm}"#, #"(1.2\pm 0.3+4.5\pm 0.6\mathrm{i})\, \mathrm{\Omega }"#),
+        ])
+    }
+
+    /// A magnitude and a phase, which is in degrees if the options do not say something else.
+    func testPolarNumbers() {
+        check([
+            (#"\complexnum{1:30}"#, #"1\angle 30\mathrm{\degree }"#),
+            (#"\complexnum{1.5:-30.25}"#, #"1.5\angle -30.25\mathrm{\degree }"#),
+            (#"\complexnum{1e3:30}"#, #"1\times 10^{3}\angle 30\mathrm{\degree }"#),
+            (#"\complexnum{1.2(3):30}"#, #"1.2(3)\angle 30\mathrm{\degree }"#),
+            (#"\complexnum[separate-uncertainty]{1.2(3)e2:30}"#, #"(1.2\pm 0.3)\times 10^{2}\angle 30\mathrm{\degree }"#),
+            (#"\complexnum{-1:30}"#, #"-1\angle 30\mathrm{\degree }"#),
+            (#"\complexnum{<1:30}"#, #"{<}1\angle 30\mathrm{\degree }"#),
+            (#"\complexnum[complex-angle-unit=radians]{1:0.5}"#, #"1\angle 0.5"#),
+            (#"\complexnum[complex-symbol-degree=\text{d}]{1:30}"#, #"1\angle 30\, \mathrm{d}"#),
+            (#"\complexnum[parse-numbers=false]{r:x}"#, #"r\angle x\mathrm{\degree }"#),
+            (#"\complexnum[round-mode=places]{1.234:5.678}"#, #"1.23\angle 5.68\mathrm{\degree }"#),
+            (#"\complexnum[exponent-mode=scientific]{123:456}"#, #"1.23\times 10^{2}\angle 4.56\times 10^{2}\mathrm{\degree }"#),
+            (#"\complexnum[print-implicit-plus]{1:30}"#, #"+1\angle +30\mathrm{\degree }"#),
+            (#"\complexqty{1:30}{\ohm}"#, #"1\angle 30\mathrm{\degree }\, \mathrm{\Omega }"#),
+            (#"\complexqty[complex-angle-unit=radians]{1:0.5}{\ohm}"#, #"1\angle 0.5\, \mathrm{\Omega }"#),
+            (#"\complexqty[prefix-mode=combine-exponent]{1e3:30}{\ohm}"#, #"1\angle 30\mathrm{\degree }\, \mathrm{k\Omega }"#),
+            (#"\complexqty[prefix-mode=extract-exponent]{1:30}{\kilo\ohm}"#,
+             #"1\times 10^{3}\angle 30\mathrm{\degree }\, \mathrm{\Omega }"#),
+            (#"\complexqty[parse-numbers=false]{r:x}{\ohm}"#, #"r\angle x\mathrm{\degree }\, \mathrm{\Omega }"#),
+            (#"\complexqty{1:30}{}"#, #"1\angle 30\mathrm{\degree }"#),
+            (#"\complexqty{1:30}{\degree}"#, #"1\angle 30\mathrm{\degree \degree }"#),
+        ])
+    }
+
+    /// The package loses the comparator, the unit, or the product sign, or adds brackets in wrong places, so the results
+    /// are ours.
+    func testComplexNumbersThatThePackageGetsWrong() {
+        check([
+            (#"\complexnum[separate-uncertainty]{1.2(3)+4.5(6)ie2}"#, #"(1.2\pm 0.3+4.5\pm 0.6\mathrm{i})\times 10^{2}"#),
+            (#"\complexnum[separate-uncertainty]{1.2(3)+1(6)i}"#, #"1.2\pm 0.3+1\pm 6\mathrm{i}"#),
+            (#"\complexnum[bracket-negative-numbers]{-1-2i}"#, #"-1-2\mathrm{i}"#),
+            (#"\complexnum[print-zero-exponent]{1+2i}"#, #"(1+2\mathrm{i})\times 10^{0}"#),
+            (#"\complexnum[print-unity-mantissa=false]{1+1ie3}"#, #"(1+\mathrm{i})\times 10^{3}"#),
+            (#"\complexqty{1}{\ohm}"#, #"1\, \mathrm{\Omega }"#),
+            (#"\complexqty[per-mode=symbol]{1:30}{\per\second}"#, #"1\angle 30\mathrm{\degree }/\mathrm{s}"#),
+            (#"\complexnum{<2i}"#, #"{<}2\mathrm{i}"#),
+        ])
+    }
+
+    func testInvalidListsAndComplexNumbers() {
+        let errors = [
+            (#"\qtylist{1;2}{\foo}"#, #"Invalid command \foo"#),
+            (#"\qtylist{1;2}"#, #"Missing { after \qtylist"#),
+            (#"\numrange{1}"#, #"Missing { after \numrange"#),
+            (#"\numlist{1;x}"#, "Invalid number 'x'"),
+            (#"\numproduct{1 * 2}"#, "Invalid number '1 * 2'"),
+            (#"\qtylist[list-units=power]{1;2}{\metre}"#, "Invalid value 'power' of the option list-units of siunitx"),
+            (#"\qtylist[list-separator=\num{1}]{1;2}{\metre}"#, #"\num cannot be part of an option or a unit of siunitx"#),
+            (#"\complexqty[prefix-mode=combine-exponent]{1ie5}{\metre}"#, "There is no prefix of siunitx for the power of ten 5"),
+            (#"\numlist[list-exponents=combine]{1e\pm3;1}"#, #"The exponent '\pm3' of siunitx cannot be changed"#),
+        ]
+        for (formula, message) in errors { XCTAssertEqual(self.error(formula), message, formula) }
+        for number in ["abc", "1+2", "1+2i+3", "1i2", "1+2+3i", "1+2+i3", "1+i2i", "1+2e3i", "ii", "+", "1+e3", "1++i", "--i"] {
+            XCTAssertEqual(self.error("\\complexnum{\(number)}"), "Invalid number '\(number)'")
+        }
+        for number in ["1:2:3", "1:", ":1", ":"] {
+            XCTAssertEqual(self.error("\\complexnum{\(number)}"), "Invalid polar form '\(number)'")
+        }
+        // Only the magnitude can have an exponent, an uncertainty or a comparator
+        for phase in ["2e3", "2(3)", "<2", "abc"] {
+            XCTAssertEqual(self.error("\\complexnum{1:\(phase)}"), "Invalid number '\(phase)'")
+        }
+    }
 }

@@ -336,6 +336,10 @@ extension MTSiunitxFormatter {
 
     /// The LaTeX of units, without commands of this package. `change` can adapt the units before they are written.
     func unitLatex(_ text: String, change: (inout [MTSiunitxUnit]) throws -> Void = { _ in }) throws -> String {
+        try self.applyingOptions(of: text).singleUnitLatex(text, change: change)
+    }
+
+    private func singleUnitLatex(_ text: String, change: (inout [MTSiunitxUnit]) throws -> Void) throws -> String {
         guard options.parsesUnits else { return try self.literalUnitLatex(text) }
         guard var units = try MTSiunitxUnitReader.units(in: text, table: self.units, isPerSticky: options.hasStickyPer) else {
             if options.forbidsLiteralUnits { throw MTSiunitxError("The unit '\(text)' of siunitx is not made of commands") }

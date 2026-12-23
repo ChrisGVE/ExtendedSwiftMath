@@ -66,6 +66,17 @@ extension MTSiunitxNumber {
         return number
     }
 
+    /// Reads a complex number such as `1+2i` or `1+i2`. One of its two parts can be missing, and the exponent belongs
+    /// to both. Returns nil for both parts if the text is empty.
+    static func readComplex(_ text: String, options: MTSiunitxOptions) throws -> (real: MTSiunitxNumber?, imaginary: MTSiunitxNumber?) {
+        let tokens = self.normalized(self.tokens(in: text), ignoring: Set(self.tokens(in: options.inputIgnore)))
+        if tokens.isEmpty { return (nil, nil) }
+        guard let number = MTSiunitxNumberReader(options: options).complexNumber(tokens[...]) else {
+            throw MTSiunitxError("Invalid number '\(text)'")
+        }
+        return number
+    }
+
     /// The characters and commands in the text, without spaces and braces.
     static func tokens(in text: String) -> [String] {
         var tokens = [String]()
@@ -155,6 +166,41 @@ private struct MTSiunitxNumberReader {
         guard tokens.isEmpty || self.readMantissa(tokens, into: &number) else { return nil }
         if number.sign == "-" && number.isZero && !options.retainsNegativeZero { number.sign = "" }
         return number
+    }
+
+    func complexNumber(_ tokens: ArraySlice<String>) -> (real: MTSiunitxNumber?, imaginary: MTSiunitxNumber?)? {
+        let roots: Set<String> = ["i", "j"]
+        var tokens = tokens
+        // What stands in front belongs to the first part, and the exponent to both
+        var start = [String]()
+        if let first = tokens.first, Self.comparators.contains(first) { start.append(tokens.removeFirst()) }
+        if let first = tokens.first, Self.signs.contains(first) { start.append(tokens.removeFirst()) }
+        let end = tokens[(tokens.firstIndex(where: exponentMarkers.contains) ?? tokens.endIndex)...]
+        tokens = tokens[..<end.startIndex]
+
+        guard let root = tokens.firstIndex(where: roots.contains) else {
+            guard let real = self.number((start + tokens + end)[...]) else { return nil }
+            return (real, nil)
+        }
+        let before = tokens[..<root], after = tokens[(root + 1)...]
+        var real = before[..<before.startIndex], sign = [String](), imaginary = before + after
+        if let split = before.firstIndex(where: Self.signs.contains) {
+            // The root is on one side of the digits
+            guard split > before.startIndex, after.isEmpty || split == before.endIndex - 1 else { return nil }
+            real = before[..<split]
+            sign = [before[split]]
+            imaginary = before[(split + 1)...] + after
+        } else if !before.isEmpty && !after.isEmpty {
+            return nil
+        }
+        if imaginary.isEmpty { imaginary = ["1"] }
+        if real.isEmpty {
+            guard let number = self.number((start + imaginary + end)[...]) else { return nil }
+            return (nil, number)
+        }
+        guard let first = self.number((start + real + end)[...]), let second = self.number((sign + imaginary + end)[...])
+        else { return nil }
+        return (first, second)
     }
 
     private func sign(_ tokens: inout Tokens) -> String {
@@ -519,9 +565,10 @@ extension MTSiunitxFormatter {
         return try self.atoms(of: number)
     }
 
-    func atoms(of number: MTSiunitxNumber) throws -> [MTMathAtom] {
+    /// The atoms of a number. An exponent can also follow after several numbers.
+    func atoms(of number: MTSiunitxNumber, hasCommonExponent: Bool = false) throws -> [MTMathAtom] {
         var parts = try self.parts(of: number)
-        let hasExponent = options.printsZeroExponent || !(number.exponent.isEmpty || number.exponent == "0")
+        let hasExponent = hasCommonExponent || !parts.exponent.isEmpty
         if options.bracketsAmbiguousNumbers && options.uncertaintyMode == .separate && hasExponent && !number.uncertainties.isEmpty {
             parts.addBrackets()
         }
@@ -530,19 +577,23 @@ extension MTSiunitxFormatter {
 
     func parts(of number: MTSiunitxNumber) throws -> NumberParts {
         var parts = NumberParts()
-        let hasComparator = !number.comparator.isEmpty
-        if hasComparator { parts.comparator = [Self.ordinary(self.symbol(number.comparator))] }
+        (parts.comparator, parts.mantissa) = self.signs(of: number)
         if number.sign == "-" && options.bracketsNegativeNumbers {
             parts.mantissa = [Self.open]
             parts.end = [Self.close]
-        } else if !number.sign.isEmpty || options.printsMantissaPlus {
-            let sign = self.symbol(number.sign.isEmpty ? "+" : number.sign)
-            parts.mantissa = [hasComparator ? Self.ordinary(sign) : sign]
         }
         parts.mantissa += try self.mantissa(of: number)
         try self.addUncertainties(of: number, to: &parts)
         parts.exponent = try self.exponent(of: number)
         return parts
+    }
+
+    /// What stands in front of the digits.
+    func signs(of number: MTSiunitxNumber) -> (comparator: [MTMathAtom], sign: [MTMathAtom]) {
+        let comparator = number.comparator.isEmpty ? [] : [Self.ordinary(self.symbol(number.comparator))]
+        if number.sign.isEmpty && !options.printsMantissaPlus { return (comparator, []) }
+        let sign = self.symbol(number.sign.isEmpty ? "+" : number.sign)
+        return (comparator, [comparator.isEmpty ? sign : Self.ordinary(sign)])
     }
 
     private func mantissa(of number: MTSiunitxNumber) throws -> [MTMathAtom] {
@@ -626,7 +677,8 @@ extension MTSiunitxFormatter {
 
     // MARK: Exponent
 
-    private func exponent(of number: MTSiunitxNumber) throws -> [MTMathAtom] {
+    /// The power of ten of a number with the sign in front of it. It can also be the one of several numbers.
+    func exponent(of number: MTSiunitxNumber, isCommon: Bool = false) throws -> [MTMathAtom] {
         let digits = number.exponent.isEmpty ? "0" : number.exponent
         guard digits != "0" || options.printsZeroExponent else { return [] }
         let hasMarker = !options.exponentMarker.isEmpty
@@ -638,7 +690,7 @@ extension MTSiunitxFormatter {
         var base = try self.latex(options.exponentBase)
         if base.last == nil || base.last?.superScript != nil { base.append(MTMhchemParser.emptyAtom()) }
         base.last?.superScript = MTMathList(atoms: script)
-        if self.omitsMantissa(of: number) { return base }
+        if !isCommon && self.omitsMantissa(of: number) { return base }
         let product = try self.latex(options.exponentProduct)
         return (options.hasTightSpacing ? product.map(Self.ordinary) : product) + base
     }

@@ -143,7 +143,7 @@ struct MTSiunitxOptions {
     var listPairSeparator = " and "
     var product = Compound()
     var productMode = ProductMode.symbol
-    var productSymbol = "{}\\times{}"
+    var productSymbol = "\\times"
     var productPhrase = " by "
     var range = Compound()
     var rangePhrase = " to "

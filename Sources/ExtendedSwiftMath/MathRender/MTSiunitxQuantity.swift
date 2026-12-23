@@ -13,36 +13,48 @@ extension MTSiunitxFormatter {
 
     /// Reads and writes a number with its unit. Either of them can be empty.
     func quantity(_ number: String, _ unit: String) throws -> [MTMathAtom] {
-        guard options.parsesNumbers else { return try self.joined(self.math(number), self.unitLatex(unit)) }
-        guard var value = try MTSiunitxNumber.read(number, options: options) else { return try self.unit(unit) }
-        let unit = try self.process(&value, with: unit)
-        return try self.atoms(of: value, unit: unit)
+        try self.applyingOptions(of: unit).singleQuantity(number, unit)
     }
 
-    /// Processes the number, and moves powers of ten between the number and the prefixes of the unit if the options
-    /// say so. Returns the LaTeX of the unit, with its powers multiplied by `factor`.
-    func process(_ number: inout MTSiunitxNumber, with unit: String, factor: Int = 1) throws -> String {
+    private func singleQuantity(_ number: String, _ unit: String) throws -> [MTMathAtom] {
+        guard options.parsesNumbers else { return try self.joined(self.math(number), self.unitLatex(unit)) }
+        guard let value = try MTSiunitxNumber.read(number, options: options) else { return try self.unit(unit) }
+        var numbers = [value]
+        let unit = try self.unitLatex(unit, for: &numbers) { try $0[0].process(options) }
+        return try self.atoms(of: numbers[0], unit: unit)
+    }
+
+    /// Writes a unit as LaTeX, with its powers multiplied by `factor`. The function `process` changes the numbers as
+    /// the options say. Powers of ten move between the numbers and the prefixes of the unit if the options ask for
+    /// it. When they become a prefix, `process` has to give all numbers the same one.
+    func unitLatex(_ unit: String, factor: Int = 1, for numbers: inout [MTSiunitxNumber],
+                   process: (inout [MTSiunitxNumber]) throws -> Void) throws -> String {
         func multiplyPowers(_ units: inout [MTSiunitxUnit]) throws {
             if factor != 1 { for i in units.indices { try units[i].multiplyPower(by: Decimal(factor)) } }
         }
         switch options.prefixMode {
         case .input:
-            try number.process(options)
+            try process(&numbers)
             return try self.unitLatex(unit, change: multiplyPowers)
         case .combineExponent:
-            try number.process(options)
+            try process(&numbers)
             return try self.unitLatex(unit) {
-                if !$0.isEmpty { try $0[0].combine(withExponent: number.removeExponent(), prefixes: units.prefixes) }
+                if !$0.isEmpty, let exponent = try numbers.first?.exponentValue() {
+                    try $0[0].combine(withExponent: exponent, prefixes: units.prefixes)
+                    for i in numbers.indices { numbers[i].removeExponent() }
+                }
                 try multiplyPowers(&$0)
             }
         case .extractExponent:
             var exponent = Decimal(0)
             let latex = try self.unitLatex(unit) {
-                for i in $0.indices { exponent += try $0[i].extractPrefix(units.prefixes, isMassInKilograms: options.extractsMassInKilograms) }
                 try multiplyPowers(&$0)
+                for i in $0.indices {
+                    exponent += try $0[i].extractPrefix(units.prefixes, isMassInKilograms: options.extractsMassInKilograms)
+                }
             }
-            try number.addExponent(exponent)
-            try number.process(options)
+            for i in numbers.indices { try numbers[i].addExponent(exponent) }
+            try process(&numbers)
             return latex
         }
     }
@@ -73,12 +85,9 @@ extension MTSiunitxFormatter {
 
 extension MTSiunitxNumber {
 
-    /// Takes away the exponent and returns its value.
-    fileprivate mutating func removeExponent() throws -> Int {
-        let value = try self.exponentValue()
+    mutating func removeExponent() {
         exponent = ""
         exponentSign = ""
-        return value
     }
 
     fileprivate mutating func addExponent(_ change: Decimal) throws {

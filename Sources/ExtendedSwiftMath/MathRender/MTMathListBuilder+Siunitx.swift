@@ -9,8 +9,8 @@ import Foundation
 
 public extension MTPackage {
 
-    /// The LaTeX `siunitx` package: numbers with `\num`, units with `\unit`, quantities with `\qty`, and angles with
-    /// `\ang`.
+    /// The LaTeX `siunitx` package: numbers with `\num`, units with `\unit`, quantities with `\qty`, angles with
+    /// `\ang`, and lists, products and ranges of numbers and quantities.
     static let siunitx = MTPackage(builtIn: "siunitx", commands: [
         "num": .list { $0.siunitx($1) { command in
             let number = try command.next()
@@ -31,6 +31,26 @@ public extension MTPackage {
         "duration": .list { $0.siunitx($1) { command in
             let duration = try command.next(), formatter = try command.formatter()
             return try formatter.sexagesimal(duration, formatter.options.duration)
+        } },
+        "numlist": .list { $0.siunitx($1) { try $0.formatter().list($0.next()) } },
+        "numproduct": .list { $0.siunitx($1) { try $0.formatter().product($0.next()) } },
+        "numrange": .list { $0.siunitx($1) { try $0.formatter().range($0.next(), $0.next()) } },
+        "qtylist": .list { $0.siunitx($1) { command in
+            let numbers = try command.next(), unit = try command.next()
+            return try command.formatter(unit: unit).list(numbers, unit)
+        } },
+        "qtyproduct": .list { $0.siunitx($1) { command in
+            let numbers = try command.next(), unit = try command.next()
+            return try command.formatter(unit: unit).product(numbers, unit)
+        } },
+        "qtyrange": .list { $0.siunitx($1) { command in
+            let start = try command.next(), end = try command.next(), unit = try command.next()
+            return try command.formatter(unit: unit).range(start, end, unit)
+        } },
+        "complexnum": .list { $0.siunitx($1) { try $0.formatter().complexNumber($0.next()) } },
+        "complexqty": .list { $0.siunitx($1) { command in
+            let number = try command.next(), unit = try command.next()
+            return try command.formatter(unit: unit).complexNumber(number, unit)
         } },
     ])
 }
@@ -61,11 +81,12 @@ private struct MTSiunitxCommand {
         return text
     }
 
-    /// Writes what the command stands for. Its options are overridden by those of the unit.
+    /// Writes what the command stands for. The options of the unit come first here, but they apply again where a unit
+    /// or a single quantity is written. As in the package, those of the command only win for several numbers together.
     func formatter(unit: String = "") throws -> MTSiunitxFormatter {
-        var formatter = MTSiunitxFormatter(tables: builder.tables, mathMode: builder.mathMode)
+        var formatter = try MTSiunitxFormatter(tables: builder.tables, mathMode: builder.mathMode).applyingOptions(of: unit)
         try formatter.options.set(options)
-        return try formatter.applyingOptions(of: unit)
+        return formatter
     }
 }
 
@@ -187,6 +208,11 @@ struct MTSiunitxFormatter {
     private static func supported(_ text: String, isInText: Bool = false) throws -> String {
         var result = "", rest = text[...]
         while let character = rest.popFirst() {
+            if character == "-" && isInText && rest.first == "-" {
+                rest = rest.dropFirst()
+                result += "{\\textendash}"
+                continue
+            }
             if character == "'" && !isInText {
                 let others = rest.prefix { $0 == "'" }
                 rest = rest.dropFirst(others.count)
