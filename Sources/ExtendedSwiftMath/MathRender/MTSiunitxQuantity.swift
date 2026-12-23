@@ -214,17 +214,18 @@ extension MTSiunitxFormatter {
         return numbers.contains { $0?.sign == "-" } ? -sum : sum
     }
 
-    /// The degrees or hours, the minutes and the seconds of a value.
+    /// The degrees or hours, the minutes and the seconds of a value. Each one is rounded before it is split, so that
+    /// there are never 60 seconds.
     private func components(of value: Decimal) throws -> [MTSiunitxNumber?] {
         func split(_ value: Decimal) -> (integer: Decimal, rest: Decimal) {
             var value = value, integer = Decimal()
             NSDecimalRound(&integer, &value, 0, .down)
             return (integer, value - integer)
         }
-        let major = split(abs(value))
+        let major = split(Self.rounded(abs(value)))
         var numbers: [MTSiunitxNumber?] = [try self.number(major.integer), nil, nil]
         if major.rest != 0 {
-            let minutes = split(major.rest * 60)
+            let minutes = split(Self.rounded(major.rest * 60))
             numbers[1] = try self.number(minutes.integer)
             numbers[2] = try self.number(minutes.rest * 60)
         }
@@ -232,14 +233,18 @@ extension MTSiunitxFormatter {
         return numbers
     }
 
-    /// The number of a value. The package calculates with 16 digits.
-    private func number(_ value: Decimal) throws -> MTSiunitxNumber {
+    /// The package calculates with 16 digits.
+    private static func rounded(_ value: Decimal) -> Decimal {
         var value = value, rounded = Decimal()
         NSDecimalRound(&rounded, &value, 16 - value.significand.description.count - value.exponent, .bankers)
+        return rounded
+    }
+
+    private func number(_ value: Decimal) throws -> MTSiunitxNumber {
         var options = self.options
         options.inputDecimalMarkers = "."
         options.inputIgnore = ""
-        guard let number = try MTSiunitxNumber.read(rounded.description, options: options) else { return MTSiunitxNumber(integer: "0") }
+        guard let number = try MTSiunitxNumber.read(Self.rounded(value).description, options: options) else { return MTSiunitxNumber(integer: "0") }
         return number
     }
 

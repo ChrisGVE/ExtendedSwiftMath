@@ -1754,4 +1754,19 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\num[exponent-product=\mu,exponent-base=a]{1e2}"#, #"1\mu a^{2}"#),
         ])
     }
+
+    /// The package calculates with 16 digits, and rounds before it splits a value.
+    func testAnglesCloseToTheNextMinute() {
+        check([
+            (#"\ang[angle-mode=arc]{0.9999999999999999999}"#, #"1\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc]{-0.9999999999999999999}"#, #"-1\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc]{12345.9999999999999999}"#, #"12\, 346\mathrm{\degree }"#),
+            (#"\ang[angle-mode=arc]{0.0166666666666666666}"#,
+             #"0\mathrm{\degree }1{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{0.3333333333333333333}"#,
+             #"0\mathrm{\degree }20{}^{\mathrm{\prime }}0{}^{\mathrm{\prime \prime }}"#),
+            (#"\ang[angle-mode=arc]{2.3333333333333333333}"#,
+             #"2\mathrm{\degree }19{}^{\mathrm{\prime }}59.999\, 999\, 999\, 998\, 8{}^{\mathrm{\prime \prime }}"#),
+        ])
+    }
 }
