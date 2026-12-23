@@ -3601,4 +3601,30 @@ final class MTMathListBuilderTests: XCTestCase {
         let written = MTMathListBuilder.mathListToString(list)
         XCTAssertEqual(MTMathListBuilder.build(fromString: written)?.atoms.map { $0.nucleus }, ["a", "-", "b"])
     }
+
+    /// The wide accents share their characters with the others. `\overrightarrow` becomes `\vec`, see
+    /// `testVectorArrowLatexRoundTrip`.
+    func testWideAccentsKeepTheirNames() {
+        for name in MTMathAtomFactory.accents.keys where name != "overrightarrow" {
+            let latex = "\\\(name){ab}"
+            XCTAssertEqual(MTMathListBuilder.mathListToString(MTMathListBuilder.build(fromString: latex)), latex)
+        }
+    }
+
+    /// Writing a list must not change it, or it is drawn differently afterwards.
+    func testWritingLeavesTablesAsTheyAre() throws {
+        for latex in [#"\begin{pmatrix}\frac{a}{b}&c\\\textstyle d&e\end{pmatrix}"#, #"\begin{aligned}a&=b\\c&=d\end{aligned}"#] {
+            let list = try XCTUnwrap(MTMathListBuilder.build(fromString: latex))
+            let before = list.finalized
+            let written = MTMathListBuilder.mathListToString(list)
+            func tables(_ list: MTMathList) -> [Int] {
+                list.atoms.flatMap { atom -> [Int] in
+                    if let table = atom as? MTMathTable { return table.cells.joined().map { $0.atoms.count } }
+                    return (atom as? MTInner)?.innerList.map { tables($0) } ?? []
+                }
+            }
+            XCTAssertEqual(tables(list), tables(before), latex)
+            XCTAssertEqual(MTMathListBuilder.mathListToString(list), written, latex)
+        }
+    }
 }

@@ -755,20 +755,20 @@ public struct MTMathListBuilder {
                         for i in 0..<table.numRows {
                             let row = table.cells[i]
                             for j in 0..<row.count {
-                                let cell = row[j]
+                                var atoms = row[j].atoms[...]
                                 if table.environment == "matrix" {
-                                    if cell.atoms.count >= 1 && cell.atoms[0].type == .style {
-                                        // remove first atom
-                                        cell.atoms.removeFirst()
+                                    if atoms.first?.type == .style {
+                                        // leave out the first atom
+                                        atoms.removeFirst()
                                     }
                                 }
                                 if table.environment == "eqalign" || table.environment == "aligned" || table.environment == "split" {
-                                    if j == 1 && cell.atoms.count >= 1 && cell.atoms[0].type == .ordinary && cell.atoms[0].nucleus.count == 0 {
-                                        // remove empty nucleus added for spacing
-                                        cell.atoms.removeFirst()
+                                    if j == 1, let first = atoms.first, first.type == .ordinary && first.nucleus.count == 0 {
+                                        // leave out the empty nucleus added for spacing
+                                        atoms.removeFirst()
                                     }
                                 }
-                                str += mathListToString(cell)
+                                str += mathListToString(MTMathList(atoms: Array(atoms)))
                                 if j < row.count - 1 {
                                     str += "&"
                                 }

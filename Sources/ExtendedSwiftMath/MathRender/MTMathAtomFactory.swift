@@ -708,7 +708,12 @@ public class MTMathAtomFactory {
     /** Returns the accent name for the given accent. This is the reverse of the above
      function. */
     public static func accentName(_ accent: MTAccent) -> String? {
-        accentValueToName[accent.nucleus]
+        let tables = MTPackageRegistry.tables
+        guard let name = tables.accentNames[accent.nucleus] else { return nil }
+        guard accent.isWide else { return name }
+        // The wide accents share their character with the others (e.g. widehat and hat).
+        let wide = tables.accents.keys.filter { tables.accents[$0] == accent.nucleus && tables.accent(withName: $0)!.isWide }
+        return wide.min() ?? name
     }
     
     /** Creates a new boundary atom for the given delimiter name. If the delimiter name
