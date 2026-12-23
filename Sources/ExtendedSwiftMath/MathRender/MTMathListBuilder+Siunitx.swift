@@ -128,6 +128,8 @@ public extension MTPackage {
 struct MTSiunitxState {
     var options = MTSiunitxOptions()
     var units = MTSiunitxUnitTable()
+    /// Whether the formula is the value of an option or a unit.
+    var isInsideOption = false
 }
 
 extension MTSiunitxState {
@@ -211,7 +213,10 @@ extension MTMathListBuilder {
                                       _ body: (inout MTSiunitxCommand) throws -> [MTMathAtom]) -> MTMathList? {
         let key = MTPackage.siunitx.name
         do {
-            var command = try MTSiunitxCommand(name, self, self.packageState[key] as? MTSiunitxState ?? state.get())
+            let state = try self.packageState[key] as? MTSiunitxState ?? state.get()
+            // The value would be needed again to write the number inside it, without an end
+            if state.isInsideOption { throw MTSiunitxError("\\\(name) cannot be part of an option or a unit of siunitx") }
+            var command = try MTSiunitxCommand(name, self, state)
             let atoms = try body(&command)
             self.currentCharIndex = command.builder.currentCharIndex
             self.packageState[key] = command.state
@@ -271,11 +276,7 @@ struct MTSiunitxFormatter {
 
     /// Parses the value of an option.
     func latex(_ text: String) throws -> [MTMathAtom] {
-        // The value would be needed again to write the number inside it, without an end
-        if let command = MTSiunitxNumber.tokens(in: text).first(where: { MTPackage.siunitx.commands[String($0.dropFirst())] != nil }) {
-            throw MTSiunitxError("\(command) cannot be part of an option or a unit of siunitx")
-        }
-        return try self.math(text)
+        try self.math(text, isInsideOption: true)
     }
 
     /// Parses the value of an option that stands between numbers, such as ` to `. Without commands it is text, in which
@@ -383,12 +384,12 @@ struct MTSiunitxFormatter {
     }
 
     /// Parses a part of the formula.
-    func math(_ text: String) throws -> [MTMathAtom] {
+    func math(_ text: String, isInsideOption: Bool = false) throws -> [MTMathAtom] {
         if text.isEmpty { return [] }
         var builder = MTMathListBuilder(string: try Self.supported(Self.withPlainExponents(text)), tables: self.builder.tables)
         builder.mathMode = self.builder.mathMode
         builder.packageState = self.builder.packageState
-        builder.packageState[MTPackage.siunitx.name] = MTSiunitxState(options: options, units: units)
+        builder.packageState[MTPackage.siunitx.name] = MTSiunitxState(options: options, units: units, isInsideOption: isInsideOption)
         let list = builder.buildInternal(false)
         if builder.hasCharacters { builder.setError(.mismatchBraces, message: "Mismatched braces: \(text)") }
         if builder.error != nil { throw builder.siunitxError }

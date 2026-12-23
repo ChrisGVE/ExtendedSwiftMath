@@ -1769,4 +1769,22 @@ final class SiunitxPackageTests: XCTestCase {
              #"2\mathrm{\degree }19{}^{\mathrm{\prime }}59.999\, 999\, 999\, 998\, 8{}^{\mathrm{\prime \prime }}"#),
         ])
     }
+
+    /// A number inside an option does not end either if an app has given the command another name.
+    func testAliasInsideAnOption() {
+        let app = MTPackage(name: "app", aliases: ["nn": "num", "uu": "nn"], commands: [
+            "one": .list { builder, _ in builder.buildInternal(true) },
+        ])
+        func error(_ formula: String) -> String? { self.build(formula, with: [.siunitx, .mhchem, app]).error }
+        let message = #"\num cannot be part of an option or a unit of siunitx"#
+        XCTAssertNil(error(#"\nn{1e1}\uu{2}\one{\nn{3}}"#))
+        XCTAssertNil(error(#"\num[parse-numbers=false]{\nn{1e1}}"#))
+        XCTAssertEqual(error(#"\sisetup{exponent-base=\nn{1e1}}\num{1e1}"#), message)
+        XCTAssertEqual(error(#"\sisetup{exponent-base=\uu{1e1}}\num{1e1}"#), message)
+        XCTAssertEqual(error(#"\sisetup{exponent-base=\one{\nn{1e1}}}\num{1e1}"#), message)
+        XCTAssertEqual(error(#"\sisetup{exponent-base=\text{\nn{1e1}}}\num{1e1}"#), message)
+        XCTAssertEqual(error(#"\sisetup{exponent-base=\ce{A$\nn{1e1}$}}\num{1e1}"#), message)
+        XCTAssertEqual(error(#"\unit{x\nn{1}}"#), message)
+        XCTAssertEqual(error(#"\DeclareSIUnit\foo{\uu{1}}\unit{\foo}"#), message)
+    }
 }
