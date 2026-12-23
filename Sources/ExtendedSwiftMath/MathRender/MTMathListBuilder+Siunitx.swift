@@ -303,7 +303,7 @@ struct MTSiunitxFormatter {
 
     /// Writes exponents such as the one in `m\u{00B2}` with `^`.
     static func withPlainExponents(_ text: String) -> String {
-        guard text.contains(where: { superscripts[$0] != nil }) else { return text }
+        guard text.utf8.contains(where: { $0 >= 0x80 }) else { return text }
         var result = "", exponent = ""
         for character in text {
             if let digit = superscripts[character] {
@@ -318,21 +318,58 @@ struct MTSiunitxFormatter {
     }
 
     /// Replaces what is common in a document, but unknown to the parser.
-    private static func supported(_ text: String, isInText: Bool = false) throws -> String {
-        var result = "", rest = text[...]
-        while let character = rest.popFirst() {
-            if character == "-" && isInText && rest.first == "-" {
-                rest = rest.dropFirst()
+    private static func supported(_ text: String) throws -> String {
+        let characters = Array(text)
+        var result = ""
+        /// The groups around the current character: whether they contain text, and what to write at their end.
+        var groups = [(isText: Bool, end: String)]()
+        var i = 0
+        /// Moves behind all characters from here on that fulfill the condition, and returns how many there were.
+        func skip(while condition: (Character) -> Bool) -> Int {
+            let start = i
+            while i < characters.count && condition(characters[i]) { i += 1 }
+            return i - start
+        }
+        while i < characters.count {
+            let character = characters[i]
+            let isInText = groups.last?.isText ?? false
+            i += 1
+            switch character {
+            case "{":
+                result.append(character)
+                groups.append((isInText, "}"))
+            case "}": result += groups.popLast()?.end ?? "}"
+            case "-" where isInText && i < characters.count && characters[i] == "-":
+                i += 1
                 result += "{\\textendash}"
-                continue
-            }
-            if character == "'" && !isInText {
-                let others = rest.prefix { $0 == "'" }
-                rest = rest.dropFirst(others.count)
-                result += "^{\(String(repeating: "\\prime", count: others.count + 1))}"
-                continue
-            }
-            guard character == "\\" else {
+            case "'" where !isInText:
+                result += "^{\(String(repeating: "\\prime", count: skip { $0 == "'" } + 1))}"
+            case "\\":
+                let start = i
+                guard skip(while: { $0.isASCIILetter }) > 0 else {
+                    result.append(character)
+                    if i < characters.count { result.append(characters[i]) }
+                    i += 1
+                    continue
+                }
+                let name = String(characters[start ..< i])
+                let end = i
+                _ = skip { $0.isWhitespace }
+                guard ["text", "mbox", "ensuremath"].contains(name), i < characters.count, characters[i] == "{" else {
+                    i = end
+                    result += "\\" + name
+                    continue
+                }
+                i += 1
+                if name != "ensuremath" {
+                    result += "\\text{"
+                    groups.append((true, "}"))
+                } else {
+                    // The spaces separate the content from the names of commands
+                    result += isInText ? "{" : " "
+                    groups.append((false, isInText ? "}" : " "))
+                }
+            default:
                 let replacement = self.characters[character]
                 // The parser would leave out the character
                 if replacement == nil && !isInText && !character.isASCII && !character.isWhitespace
@@ -340,22 +377,6 @@ struct MTSiunitxFormatter {
                     throw MTSiunitxError("The character '\(character)' has to be inside \\text")
                 }
                 result += replacement ?? String(character)
-                continue
-            }
-            let name = rest.prefix { $0.isASCIILetter }
-            if name.isEmpty {
-                result.append(character)
-                if let symbol = rest.popFirst() { result.append(symbol) }
-                continue
-            }
-            rest = rest.dropFirst(name.count)
-            let isText = name == "text" || name == "mbox"
-            if isText || name == "ensuremath", case .group(let argument)? = MTSiunitxUnitReader.tokens(in: String(rest)).first {
-                rest = rest.drop { $0 != "{" }.dropFirst(argument.count + 2)
-                let argument = try MTStackGuard.run { Result { try self.supported(argument, isInText: isText) } }.get()
-                result += isText ? "\\text{\(argument)}" : isInText ? "{\(argument)}" : argument + (rest.first?.isASCIILetter == true ? " " : "")
-            } else {
-                result += "\\" + name
             }
         }
         return result

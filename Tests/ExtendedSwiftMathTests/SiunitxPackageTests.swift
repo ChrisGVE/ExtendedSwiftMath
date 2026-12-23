@@ -1725,4 +1725,17 @@ final class SiunitxPackageTests: XCTestCase {
             XCTAssertGreaterThan(display?.width ?? 0, 500, mathFont.rawValue)
         }
     }
+
+    // MARK: - After the review
+
+    func testTextAndFormulasInsideEachOther() {
+        check([
+            (#"\unit{a\ensuremath{\mu}m}"#, #"\mathrm{a\mu m}"#),
+            (#"\unit{\mu\ensuremath{m}}"#, #"\mathrm{\mu m}"#),
+            (#"\unit{\text {a}\mbox{b}}"#, #"\mathrm{ab}"#),
+            (#"\num[parse-numbers=false]{x^\ensuremath{2}}"#, "x^{2}"),
+            (#"\num[parse-numbers=false]{\{\text{\{}\}}"#, #"\{ \mathrm{\{ }\} "#),
+            (#"\num[parse-numbers=false]{\text{a--b\ensuremath{x}}y''}"#, #"\mathrm{a\textendash bx}y^{\prime \prime }"#),
+        ])
+    }
 }
