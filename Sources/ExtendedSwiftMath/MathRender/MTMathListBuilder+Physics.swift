@@ -2,96 +2,51 @@
 //  MTMathListBuilder+Physics.swift
 //  ExtendedSwiftMath
 //
-//  Commands of the LaTeX `physics` package (and `\Bra`, `\Ket`, `\Braket` of `braket`).
+//  The commands of the LaTeX `physics` and `braket` packages.
 //
 
 import Foundation
 
+public extension MTPackage {
+
+    /// The LaTeX `physics` package: Dirac notation, absolute values, vectors and derivatives.
+    static let physics = MTPackage(name: "physics", commands: [
+        "bra": bra, "ket": ket, "braket": braketCommand,
+        "abs": absolute, "Abs": absolute, "abs*": absolute,
+        "norm": norm, "Norm": norm, "norm*": norm,
+        "vb": boldVector, "vb*": boldVector,
+        "va": arrowVector, "va*": arrowVector,
+        "vu": unitVector, "vu*": unitVector,
+        "dv": derivative, "dv*": derivative, "pdv": derivative, "pdv*": derivative,
+    ])
+
+    /// The commands of the LaTeX `braket` package whose bars grow with the content.
+    static let braket = MTPackage(name: "braket", commands: ["Bra": bra, "Ket": ket, "Braket": braketCommand])
+
+    private static let bra = Command.atom { builder, _ in builder.delimited("langle", builder.buildInternal(true), "|") }
+    private static let ket = Command.atom { builder, _ in builder.delimited("|", builder.buildInternal(true), "rangle") }
+    private static let braketCommand = Command.atom { $0.braket(stretchesBar: $1 == "Braket") }
+    private static let absolute = Command.atom { $0.barred("|", command: $1) }
+    private static let norm = Command.atom { $0.barred("||", command: $1) }
+    private static let boldVector = Command.list { $0.boldArgument(command: $1) }
+    private static let arrowVector = Command.atom { $0.boldAccent("vec", command: $1) }
+    private static let unitVector = Command.atom { $0.boldAccent("hat", command: $1) }
+    private static let derivative = Command.atom { $0.derivative($1) }
+}
+
 extension MTMathListBuilder {
-
-    /// Builds the atom for a command of the `physics` package.
-    /// Returns nil without setting an error when the command is not one of them, and nil
-    /// with the error set when its arguments are missing.
-    mutating func physicsAtom(forCommand command: String) -> MTMathAtom? {
-        switch command {
-        case "bra", "Bra":
-            return self.delimited("langle", self.buildInternal(true), "|")
-        case "ket", "Ket":
-            return self.delimited("|", self.buildInternal(true), "rangle")
-        case "braket", "Braket":
-            return self.braket(stretchesBar: command == "Braket")
-        case "abs", "Abs", "abs*":
-            guard let content = self.requiredArgument(of: command) else { return nil }
-            return self.delimited("|", content, "|", stretches: command != "abs*")
-        case "norm", "Norm", "norm*":
-            guard let content = self.requiredArgument(of: command) else { return nil }
-            return self.delimited("||", content, "||", stretches: command != "norm*")
-        case "va", "va*":
-            return self.boldAccent("vec", command: command)
-        case "vu", "vu*":
-            return self.boldAccent("hat", command: command)
-        case "dv", "dv*", "pdv", "pdv*":
-            return self.derivative(command)
-        default:
-            return nil
-        }
-    }
-
-    // MARK: - Arguments
-
-    /// Whether the next character other than a space is `character`. Consumes only the spaces.
-    mutating func nextIs(_ character: Character) -> Bool {
-        while self.hasCharacters && self.string[self.currentCharIndex] == " " {
-            _ = self.getNextCharacter()
-        }
-        return self.hasCharacters && self.string[self.currentCharIndex] == character
-    }
-
-    /// Reads an argument, and sets an error if there is none.
-    mutating func requiredArgument(of command: String) -> MTMathList? {
-        if self.nextIs("}") || !self.hasCharacters {
-            self.setError(.invalidCommand, message: "Missing argument for \\\(command)")
-            return nil
-        }
-        return self.buildInternal(true)
-    }
-
-    /// Reads an argument in square brackets if there is one.
-    mutating func optionalArgument() -> MTMathList? {
-        guard self.nextIs("[") else { return nil }
-        _ = self.getNextCharacter()
-        return self.buildInternal(false, stopChar: "]")
-    }
-
-    /// Reads an argument only if it is in braces, as `physics` does for its optional ones.
-    private mutating func bracedArgument() -> MTMathList? {
-        self.nextIs("{") ? self.buildInternal(true) : nil
-    }
 
     // MARK: - Delimiters
 
-    /// Puts the content between two delimiters. They grow with the content if `stretches`.
-    func delimited(_ left: String, _ content: MTMathList?, _ right: String, stretches: Bool = true) -> MTInner {
-        let inner = MTInner()
-        let leftBoundary = MTMathAtomFactory.boundary(forDelimiter: left)
-        let rightBoundary = MTMathAtomFactory.boundary(forDelimiter: right)
-        if stretches {
-            inner.leftBoundary = leftBoundary
-            inner.rightBoundary = rightBoundary
-            inner.innerList = content
-        } else {
-            let list = MTMathList()
-            list.add(MTMathAtom(type: .open, value: leftBoundary!.nucleus))
-            if let content = content { list.append(content) }
-            list.add(MTMathAtom(type: .close, value: rightBoundary!.nucleus))
-            inner.innerList = list
-        }
-        return inner
+    /// The argument between two bars. The starred commands use bars of a fixed size.
+    fileprivate mutating func barred(_ bar: String, command: String) -> MTMathAtom? {
+        guard let content = self.requiredArgument(of: command) else { return nil }
+        return self.delimited(bar, content, bar, stretches: !command.hasSuffix("*"))
     }
 
     /// `\braket{a}{b}` is ⟨a|b⟩. With one argument, `\braket{a|b}` is ⟨a|b⟩ too, and
     /// `\braket{a}` is ⟨a|a⟩. The bars of `\Braket` grow with the content.
-    private mutating func braket(stretchesBar: Bool) -> MTMathAtom? {
+    fileprivate mutating func braket(stretchesBar: Bool) -> MTMathAtom? {
         let first = self.buildInternal(true)
         let second = self.bracedArgument()
         if self.error != nil { return nil }
@@ -128,8 +83,21 @@ extension MTMathListBuilder {
 
     // MARK: - Vectors
 
+    /// A bold argument. The starred command uses bold italic.
+    fileprivate mutating func boldArgument(command: String) -> MTMathList? {
+        let oldFontStyle = self.currentFontStyle
+        let oldSpacesAllowed = self.spacesAllowed
+        self.currentFontStyle = command.hasSuffix("*") ? .boldItalic : .bold
+        self.spacesAllowed = false
+        defer {
+            self.currentFontStyle = oldFontStyle
+            self.spacesAllowed = oldSpacesAllowed
+        }
+        return self.buildInternal(true)
+    }
+
     /// A bold argument under an accent. The starred commands use bold italic.
-    private mutating func boldAccent(_ name: String, command: String) -> MTMathAtom? {
+    fileprivate mutating func boldAccent(_ name: String, command: String) -> MTMathAtom? {
         let oldFontStyle = self.currentFontStyle
         self.currentFontStyle = command.hasSuffix("*") ? .boldItalic : .bold
         defer { self.currentFontStyle = oldFontStyle }
@@ -143,7 +111,7 @@ extension MTMathListBuilder {
 
     /// `\dv{x}`, `\dv{f}{x}`, `\dv[n]{f}{x}` and the same for `\pdv`, which also takes
     /// `\pdv{f}{x}{y}` for a mixed derivative. The starred commands are written on one line.
-    private mutating func derivative(_ command: String) -> MTMathAtom? {
+    fileprivate mutating func derivative(_ command: String) -> MTMathAtom? {
         let isPartial = command.hasPrefix("p")
 
         var order = self.optionalArgument()

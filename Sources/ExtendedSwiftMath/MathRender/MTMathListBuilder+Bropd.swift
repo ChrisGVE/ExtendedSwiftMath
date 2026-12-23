@@ -7,29 +7,32 @@
 
 import Foundation
 
-extension MTMathListBuilder {
+public extension MTPackage {
 
-    /// Builds the atom for a command of the `bropd` package, except `\pd`, which gives a list.
-    /// Returns nil without setting an error when the command is not one of them, and nil
-    /// with the error set when its arguments are missing.
-    mutating func bropdAtom(forCommand command: String) -> MTMathAtom? {
-        switch command {
-        case "br":
-            return self.automaticBrackets(command)
-        case "od":
-            return self.ordinaryDerivative(command)
-        case "odd", "pdd":
-            return self.higherDerivative(command)
-        default:
-            return nil
-        }
-    }
+    /// The LaTeX `bropd` package: brackets that choose their kind, and derivatives. `\odd` and `\pdd` are not part of
+    /// the original.
+    static let bropd = MTPackage(name: "bropd", commands: [
+        "br": .atom { $0.automaticBrackets($1) },
+        "od": .atom { $0.ordinaryDerivative($1) },
+        "odd": .atom { $0.higherDerivative($1) },
+        "pdd": .atom { $0.higherDerivative($1) },
+        "pd": .list { $0.partialDerivative($1) },
+    ])
+}
+
+extension MTMathListBuilder {
 
     // MARK: - Brackets
 
+    /// How many levels of `\br` the part read last contains.
+    private var bracketLevels: Int {
+        get { self.packageState[MTPackage.bropd.name] as? Int ?? 0 }
+        set { self.packageState[MTPackage.bropd.name] = newValue }
+    }
+
     /// `\br{x}` puts brackets around its content that grow with it. Their kind depends on the levels
     /// of `\br` inside: parentheses, then square brackets, then braces, and then parentheses again.
-    private mutating func automaticBrackets(_ command: String) -> MTMathAtom? {
+    fileprivate mutating func automaticBrackets(_ command: String) -> MTMathAtom? {
         let levelsBefore = self.bracketLevels
         self.bracketLevels = 0
         guard let content = self.requiredArgument(of: command) else { return nil }
@@ -42,7 +45,7 @@ extension MTMathListBuilder {
     // MARK: - Differentials
 
     /// `\od{y}{x}` and `\od[n]{y}{x}`.
-    private mutating func ordinaryDerivative(_ command: String) -> MTMathAtom? {
+    fileprivate mutating func ordinaryDerivative(_ command: String) -> MTMathAtom? {
         let order = self.optionalArgument()
         guard let function = self.requiredArgument(of: command),
               let variable = self.requiredArgument(of: command) else { return nil }
@@ -53,7 +56,7 @@ extension MTMathListBuilder {
     ///
     /// Without a function, `\pd{}{x}{a+b}` puts the third argument in brackets after the derivative.
     /// `\pd{!}{x}` has neither a function nor brackets.
-    mutating func partialDerivative(_ command: String) -> MTMathList? {
+    fileprivate mutating func partialDerivative(_ command: String) -> MTMathList? {
         let order = self.optionalArgument()
         guard var function = self.requiredArgument(of: command),
               let variables = self.requiredArgument(of: command) else { return nil }
@@ -73,7 +76,7 @@ extension MTMathListBuilder {
 
     /// `\odd{y}{x}{n}` is the derivative of order n, and `\pdd{u}{x}{y}` the second one by two variables.
     /// They are not part of the package.
-    private mutating func higherDerivative(_ command: String) -> MTMathAtom? {
+    fileprivate mutating func higherDerivative(_ command: String) -> MTMathAtom? {
         guard let function = self.requiredArgument(of: command),
               let variable = self.requiredArgument(of: command),
               let last = self.requiredArgument(of: command) else { return nil }

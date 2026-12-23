@@ -478,6 +478,7 @@ This is a list of formula types that the library currently supports:
 * Commands of the `physics` package: `\abs`, `\norm`, `\vb`, `\va`, `\vu`, `\dv`, `\pdv` (see [EXAMPLES.md](EXAMPLES.md#physics-package))
 * Brackets and derivatives of the `bropd` package: `\br`, `\od`, `\pd` (see [EXAMPLES.md](EXAMPLES.md#brackets-and-derivatives))
 * All symbols of the `amssymb` package (see [EXAMPLES.md](EXAMPLES.md#ams-symbols))
+* Packages of your own with symbols and commands, and unloading of the built-in ones (see [Packages](#packages))
 * Triangle and circle binary operators (`\triangleleft`, `\triangleright`, `\bigtriangleup`, `\bigtriangledown`, `\bigcirc`)
 * Most commonly used math symbols
 * Colors for both text and background
@@ -669,10 +670,47 @@ You can define your own commands that are not already predefined. This is
 similar to macros is LaTeX. To define your own command use:
 
 ```swift
-MTMathAtomFactory.addLatexSymbol("lcm", value: MTMathAtomFactory.operator(withName: "lcm", limits: false))
+MTMathAtomFactory.add(latexSymbol: "lcm", value: MTMathAtomFactory.operatorWithName("lcm", limits: false))
 ```
 
 This creates an `\lcm` command that can be used in the LaTeX.
+
+##### Packages
+Commands come in packages, as in LaTeX. `amssymb`, `physics`, `braket`, `bropd` and `mhchem` are loaded from the
+start. A package of your own can define symbols, other names for commands, accents, delimiters, and commands with
+arguments:
+
+```swift
+let sets = MTPackage(
+    name: "sets",
+    symbols: ["R": MTMathAtom(type: .ordinary, value: "ℝ")],
+    aliases: ["Reals": "R"],
+    commands: ["set": .atom { builder, command in
+        guard let content = builder.requiredArgument(of: command) else { return nil }
+        let set = MTInner()
+        set.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: "{")
+        set.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: "}")
+        set.innerList = content
+        return set
+    }])
+
+MTPackageRegistry.load(sets)  // \set{x \in \R} works from now on
+```
+
+A command reads its arguments with `requiredArgument(of:)`, `optionalArgument()` (in square brackets) and
+`verbatimArgument(of:)` (the text, not parsed). It reports a mistake with `setError(_:)` and returns nil.
+
+If several packages define a command, the one loaded last wins, also over the commands of the library. Loading a package
+again makes it the last one, and unloading it brings back what it had replaced:
+
+```swift
+MTPackageRegistry.unload(.physics)
+MTPackageRegistry.loadedPackages = [.amssymb, sets]  // exactly these
+```
+
+A symbol that was added with `MTMathAtomFactory.add(latexSymbol:value:)` always wins. The structure of a formula
+(`\left`, `\right`, `\middle`, `\over`, `\\`, `\limits`) cannot be replaced. A change applies to all formulas parsed after
+it, so load packages before you show the first one.
 
 ##### Content Insets
 The `MTMathUILabel` has `contentInsets` for finer control of placement of the
@@ -694,7 +732,7 @@ This error can be programmatically retrieved as `label.error`. If you
 prefer not to display anything then set:
 
 ```swift
-label.displayErrorInline = true
+label.displayErrorInline = false
 ```
 
 ## Future Enhancements

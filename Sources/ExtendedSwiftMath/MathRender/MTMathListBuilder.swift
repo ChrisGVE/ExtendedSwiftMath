@@ -92,8 +92,8 @@ public struct MTMathListBuilder {
     var currentEnv: MTEnvProperties?
     var currentFontStyle:MTFontStyle
     var spacesAllowed:Bool
-    /// How many levels of `\br` the part read last contains.
-    var bracketLevels = 0
+    /// What a package keeps while a formula is parsed, by the name of the package.
+    public var packageState = [String: Any]()
     var mathMode: MathMode = .display
 
     /** Contains any error that occurred during parsing. */
@@ -467,7 +467,7 @@ public struct MTMathListBuilder {
                 self.setError(.mismatchBraces, message:"Mismatched braces.")
                 return nil
             } else if char == "\\" {
-                let command = readCommand()
+                var command = readCommand()
                 if command == "middle" {
                     // \middle places a delimiter, stretched to the height of the enclosing
                     // \left...\right pair, in the middle of the expression.
@@ -494,7 +494,27 @@ public struct MTMathListBuilder {
                     continue
                 }
                 
-                if let fontStyle = MTMathAtomFactory.fontStyleWithName(command) {
+                // From here on, packages can define what a command means.
+                let tables = MTPackageRegistry.tables
+                command = tables.aliases[command] ?? command
+                if case .list(let build)? = tables.commands[command] {
+                    guard let result = build(&self, command) else {
+                        self.setInvalidCommand(command)
+                        return nil
+                    }
+                    prevAtom = result.atoms.last
+                    list.append(result)
+                    if oneCharOnly {
+                        return list
+                    }
+                    continue
+                } else if case .atom(let build)? = tables.commands[command] {
+                    atom = build(&self, command)
+                    if atom == nil {
+                        self.setInvalidCommand(command)
+                        return nil
+                    }
+                } else if !tables.definesAtom(command), let fontStyle = MTMathAtomFactory.fontStyleWithName(command) {
                     let oldSpacesAllowed = spacesAllowed
                     // Text has special consideration where it allows spaces without escaping.
                     spacesAllowed = command == "text"
@@ -512,24 +532,16 @@ public struct MTMathListBuilder {
                         }
                     }
                     continue
-                }
-                if Self.listCommands.contains(command) {
-                    guard let result = self.listForCommand(command) else { return nil }
-                    prevAtom = result.atoms.last
-                    list.append(result)
-                    if oneCharOnly {
-                        return list
+                } else {
+                    atom = self.atomForCommand(command)
+                    if atom == nil {
+                        // this was an unknown command,
+                        // we flag an error and return
+                        // (note setError will not set the error if there is already one, so we flag internal error
+                        // in the odd case that an _error is not set.
+                        self.setError(.internalError, message:"Internal error")
+                        return nil
                     }
-                    continue
-                }
-                atom = self.atomForCommand(command)
-                if atom == nil {
-                    // this was an unknown command,
-                    // we flag an error and return
-                    // (note setError will not set the error if there is already one, so we flag internal error
-                    // in the odd case that an _error is not set.
-                    self.setError(.internalError, message:"Internal error")
-                    return nil
                 }
             } else if char == "&" {
                 // used for column separation in tables
@@ -588,13 +600,6 @@ public struct MTMathListBuilder {
     }
     
     
-    /// Commands that give a list and not a single atom, so that it can wrap and its last atom takes scripts.
-    private static let listCommands: Set<String> = ["ce", "pu", "pd"]
-
-    private mutating func listForCommand(_ command: String) -> MTMathList? {
-        command == "pd" ? self.partialDerivative(command) : self.chemicalNotation(of: command)
-    }
-
     /// The types whose spacing a group of braces takes away.
     private static let spacedTypes: Set<MTMathAtomType> = [.binaryOperator, .relation, .punctuation, .open, .close]
 
@@ -942,8 +947,8 @@ public struct MTMathListBuilder {
     }
     
     mutating func atomForCommand(_ command:String) -> MTMathAtom? {
-        if let atom = MTMathAtomFactory.atom(forLatexSymbol: command) {
-            return atom
+        if let atom = MTPackageRegistry.tables.symbols[command] {
+            return atom.copy()
         }
         if let accent = MTMathAtomFactory.accent(withName: command) {
             // The command is an accent
@@ -1397,16 +1402,15 @@ public struct MTMathListBuilder {
             inner.delimiterHeight = sizeMultiplier  // Store multiplier, typesetter will compute actual height
 
             return inner
-        } else if let atom = self.physicsAtom(forCommand: command) {
-            return atom
-        } else if let atom = self.bropdAtom(forCommand: command) {
-            return atom
         } else {
-            // A package command with a bad argument has already set its own error.
-            let errorMessage = "Invalid command \\\(command)"
-            self.setError(.invalidCommand, message:errorMessage)
-            return nil;
+            self.setInvalidCommand(command)
+            return nil
         }
+    }
+
+    /// Reports a command that is unknown, or that failed without an error of its own.
+    private mutating func setInvalidCommand(_ command: String) {
+        self.setError(.invalidCommand, message: "Invalid command \\\(command)")
     }
 
     /// Reads a single `{...}` group as raw text, handling nested braces. Returns the
