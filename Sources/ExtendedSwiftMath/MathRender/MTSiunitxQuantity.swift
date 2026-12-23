@@ -28,7 +28,7 @@ extension MTSiunitxFormatter {
     /// the options say. Powers of ten move between the numbers and the prefixes of the unit if the options ask for
     /// it. When they become a prefix, `process` has to give all numbers the same one.
     func unitLatex(_ unit: String, factor: Int = 1, for numbers: inout [MTSiunitxNumber],
-                   process: (inout [MTSiunitxNumber]) throws -> Void) throws -> String {
+                   process: (inout [MTSiunitxNumber]) throws -> Void) throws -> MTSiunitxUnitLatex {
         func multiplyPowers(_ units: inout [MTSiunitxUnit]) throws {
             if factor != 1 { for i in units.indices { try units[i].multiplyPower(by: Decimal(factor)) } }
         }
@@ -60,7 +60,7 @@ extension MTSiunitxFormatter {
     }
 
     /// Writes a number with its unit. The unit belongs to the number and to the uncertainty.
-    func atoms(of number: MTSiunitxNumber, unit: String) throws -> [MTMathAtom] {
+    func atoms(of number: MTSiunitxNumber, unit: MTSiunitxUnitLatex) throws -> [MTMathAtom] {
         var parts = try self.parts(of: number)
         if parts.tolerance.isEmpty { return try self.joined(parts.atoms, unit) }
         switch options.separateUncertaintyUnits {
@@ -75,11 +75,17 @@ extension MTSiunitxFormatter {
     }
 
     /// Puts a unit after a number.
-    func joined(_ number: [MTMathAtom], _ unit: String) throws -> [MTMathAtom] {
-        if number.isEmpty || unit.isEmpty { return try number + self.latex(unit) }
-        // The number takes the place of the 1 in 1/s
-        if unit.hasPrefix("1") { return try number + self.latex(String(unit.dropFirst())) }
-        return try number + self.latex(options.quantityProduct) + self.latex(unit)
+    func joined(_ number: [MTMathAtom], _ unit: MTSiunitxUnitLatex) throws -> [MTMathAtom] {
+        func atoms(_ unit: String) throws -> [MTMathAtom] {
+            if number.isEmpty || unit.isEmpty { return try self.latex(unit) }
+            // The number takes the place of the 1 in 1/s
+            if unit.hasPrefix("1") { return try self.latex(String(unit.dropFirst())) }
+            return try self.latex(options.quantityProduct) + self.latex(unit)
+        }
+        let display = try atoms(unit.display)
+        if unit.inline == unit.display { return number + display }
+        builder.styleChoices.exist = true
+        return try number + [MTStyleChoice(display: display, inline: atoms(unit.inline))]
     }
 }
 

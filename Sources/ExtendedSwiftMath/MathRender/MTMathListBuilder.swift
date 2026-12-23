@@ -95,6 +95,8 @@ public struct MTMathListBuilder {
     /// What a package keeps while a formula is parsed, by the name of the package.
     public var packageState = [String: Any]()
     var mathMode: MathMode = .display
+    /// Whether there are atoms that `build()` has to replace when the styles are known.
+    var styleChoices = MTStyleChoices()
     /// What each command means. It stays the same while a formula is parsed, also if packages are loaded meanwhile.
     let tables: MTCommandTables
 
@@ -313,6 +315,8 @@ public struct MTMathListBuilder {
             return nil
         }
 
+        if styleChoices.exist { list?.resolveChoices(isDisplay: mode == .display) }
+
         // Note: For inline mode, we insert \textstyle to match LaTeX behavior.
         // However, fractionStyle() has been modified to keep fractions at the
         // same font size in both display and text modes (not one level smaller).
@@ -446,6 +450,7 @@ public struct MTMathListBuilder {
             } else if char == "{" {
                 // this puts us in a recursive routine, and sets oneCharOnly to false and no stop character
                 if let subList = self.buildInternal(false, stopChar: "}") {
+                    subList.endStyles(resolvingChoices: styleChoices.exist)
                     if !oneCharOnly { Self.makeGroupOrdinary(subList) }
                     prevAtom = subList.atoms.last
                     list.append(subList)
@@ -1004,6 +1009,7 @@ public struct MTMathListBuilder {
 
             // Prepend \displaystyle to force display mode rendering
             let displayStyle = MTMathStyle(style: .display)
+            displayStyle.isIgnoredByChoices = true
             numerator?.insert(displayStyle, at: 0)
             denominator?.insert(displayStyle, at: 0)
 
@@ -1039,6 +1045,10 @@ public struct MTMathListBuilder {
 
             // Parse the operator name
             let content = self.buildInternal(true)
+            if content?.atoms.contains(where: { $0 is MTStyleChoice }) == true {
+                self.setError(.invalidCommand, message: "The style inside \\\(command) is not known, so nothing in it can depend on the style")
+                return nil
+            }
 
             // Convert the parsed content to a string
             var operatorName = ""
@@ -1291,6 +1301,8 @@ public struct MTMathListBuilder {
             if content == nil {
                 return nil
             }
+            // The rows are in script style
+            if styleChoices.exist { content!.resolveChoices(isDisplay: false) }
 
             // The content may already be a table if \\ was encountered
             // Check if we got a table from the \\ parsing
@@ -1688,6 +1700,7 @@ public struct MTMathListBuilder {
 
             // Prepend \displaystyle to force display mode rendering
             let displayStyle = MTMathStyle(style: .display)
+            displayStyle.isIgnoredByChoices = true
             numerator?.insert(displayStyle, at: 0)
             denominator?.insert(displayStyle, at: 0)
 

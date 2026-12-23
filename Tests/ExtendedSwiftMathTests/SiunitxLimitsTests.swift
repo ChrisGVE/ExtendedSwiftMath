@@ -52,6 +52,9 @@ final class SiunitxLimitsTests: XCTestCase {
         (#"\DeclareSIPower\foo\bar{"#, "{", #"\alpha"#, "}", #"}\unit{\foo\metre}"#),
         (#"\complexnum[output-complex-root="#, #"\text{"#, "x", "}", "]{1+2i}"),
         (#"\complexnum[parse-numbers=false]{1:"#, #"\sqrt{"#, "x", "}", "}"),
+        (#"\sisetup{display-per-mode=fraction}"#, #"\sqrt{"#, #"\unit{\metre\per\second}"#, "}", ""),
+        (#"\sisetup{display-per-mode=fraction}"#, #"{\textstyle "#, #"\unit{\metre\per\second}"#, "}", ""),
+        (#"\sisetup{display-per-mode=fraction}x"#, "^{", #"\unit{\metre\per\second}"#, "}", ""),
     ]
 
     func testNestingOnASmallStack() {
@@ -135,6 +138,7 @@ final class SiunitxLimitsTests: XCTestCase {
             (300, { $0 }, { _ in "\\num{1}" }),
             (300, { $0 }, { _ in "\\qty{1}{\\metre}" }),
             (300, { $0 }, { _ in "\\sisetup{per-mode=symbol}" }),
+            (300, { "\\sisetup{display-per-mode=fraction}\($0)" }, { _ in "{\\textstyle\\unit{\\per\\metre}}" }),
             (300, { $0 }, { "\\DeclareSIUnit{\\\(Self.name($0))}{a}" }),
             (300, { "\\DeclareSIUnit\\foo{\($0)}\\unit{\\foo\\foo}" }, { _ in "a" }),
         ]

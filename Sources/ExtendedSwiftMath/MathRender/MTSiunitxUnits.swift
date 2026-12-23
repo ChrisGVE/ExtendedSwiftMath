@@ -128,6 +128,14 @@ struct MTSiunitxUnitTable {
     }()
 }
 
+/// The LaTeX of units, which can depend on the style in which they are used.
+struct MTSiunitxUnitLatex {
+    var display = ""
+    /// In all other styles.
+    var inline = ""
+    var isEmpty: Bool { display.isEmpty }
+}
+
 /// A unit with its prefix and its power.
 struct MTSiunitxUnit {
 
@@ -333,22 +341,24 @@ extension MTSiunitxFormatter {
 
     /// Reads units and writes them.
     func unit(_ text: String) throws -> [MTMathAtom] {
-        try self.latex(self.unitLatex(text))
+        try self.joined([], self.unitLatex(text))
     }
 
     /// The LaTeX of units, without commands of this package. `change` can adapt the units before they are written.
-    func unitLatex(_ text: String, change: (inout [MTSiunitxUnit]) throws -> Void = { _ in }) throws -> String {
+    func unitLatex(_ text: String, change: (inout [MTSiunitxUnit]) throws -> Void = { _ in }) throws -> MTSiunitxUnitLatex {
         try self.applyingOptions(of: text).singleUnitLatex(text, change: change)
     }
 
-    private func singleUnitLatex(_ text: String, change: (inout [MTSiunitxUnit]) throws -> Void) throws -> String {
+    private func singleUnitLatex(_ text: String, change: (inout [MTSiunitxUnit]) throws -> Void) throws -> MTSiunitxUnitLatex {
         guard options.parsesUnits else { return try self.literalUnitLatex(text) }
         guard var units = try MTSiunitxUnitReader.units(in: text, table: self.units, isPerSticky: options.hasStickyPer) else {
             if options.forbidsLiteralUnits { throw MTSiunitxError("The unit '\(text)' of siunitx is not made of commands") }
             return try self.literalUnitLatex(text)
         }
         try change(&units)
-        return try self.latex(of: units)
+        let display = try self.latex(of: units, options.displayPerMode)
+        let inline = try options.inlinePerMode == options.displayPerMode ? display : self.latex(of: units, options.inlinePerMode)
+        return MTSiunitxUnitLatex(display: display, inline: inline)
     }
 
     private func roman(_ parts: String...) -> String { "\\mathrm{\(self.connected(parts))}" }
@@ -363,8 +373,8 @@ extension MTSiunitxFormatter {
         }
     }
 
-    private func latex(of units: [MTSiunitxUnit]) throws -> String {
-        var mode = builder.mathMode == .display ? options.displayPerMode : options.inlinePerMode
+    private func latex(of units: [MTSiunitxUnit], _ perMode: MTSiunitxOptions.PerMode) throws -> String {
+        var mode = perMode
         if mode == .singleSymbol {
             // This is what the package does. Its manual asks for exactly one unit in the denominator.
             mode = units.count > 1 && units.filter { $0.isInDenominator }.count % 2 == 1 ? .symbol : .power
@@ -425,7 +435,7 @@ extension MTSiunitxFormatter {
     // MARK: Literal units
 
     /// The LaTeX of units that are written with characters, such as `kg.m/s^2`.
-    private func literalUnitLatex(_ text: String) throws -> String {
+    private func literalUnitLatex(_ text: String) throws -> MTSiunitxUnitLatex {
         var count = 0
         let tokens = try self.expanded(MTSiunitxUnitReader.tokens(in: text), depth: 0, count: &count)
         var latex = "", run = "", separator = ""
@@ -451,7 +461,7 @@ extension MTSiunitxFormatter {
             i += 1
         }
         endRun()
-        return latex
+        return MTSiunitxUnitLatex(display: latex, inline: latex)
     }
 
     /// The text of a token. The name of a command is separated from a letter after it.

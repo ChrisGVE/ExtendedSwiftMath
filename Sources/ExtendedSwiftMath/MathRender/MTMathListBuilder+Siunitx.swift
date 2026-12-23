@@ -387,7 +387,7 @@ struct MTSiunitxFormatter {
     func math(_ text: String, isInsideOption: Bool = false) throws -> [MTMathAtom] {
         if text.isEmpty { return [] }
         var builder = MTMathListBuilder(string: try Self.supported(Self.withPlainExponents(text)), tables: self.builder.tables)
-        builder.mathMode = self.builder.mathMode
+        builder.styleChoices = self.builder.styleChoices
         builder.packageState = self.builder.packageState
         builder.packageState[MTPackage.siunitx.name] = MTSiunitxState(options: options, units: units, isInsideOption: isInsideOption)
         let list = builder.buildInternal(false)

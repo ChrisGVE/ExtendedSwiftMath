@@ -991,11 +991,14 @@ public enum MTLineStyle:Int, Comparable {
  in the nucleus, subscript or superscript fields. */
 public class MTMathStyle: MTMathAtom {
     public var style: MTLineStyle = .display
+    /// Whether the style has no effect on an `MTStyleChoice` after it, because TeX would not use the style there.
+    var isIgnoredByChoices = false
     
     init(_ style:MTMathStyle?) {
         super.init(style)
         self.type = .style
         self.style = style?.style ?? .display
+        self.isIgnoredByChoices = style?.isIgnoredByChoices ?? false
     }
     
     public init(style:MTLineStyle) {

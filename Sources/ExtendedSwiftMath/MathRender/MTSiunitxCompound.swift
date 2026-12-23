@@ -57,7 +57,7 @@ extension MTSiunitxFormatter {
         formatter.options.separateUncertaintyUnits = .bracket
         if unit != nil && !isRepeated { formatter.options.bracketsAmbiguousNumbers = false }
 
-        var items = [[MTMathAtom]](), exponent = [MTMathAtom](), unitLatex = ""
+        var items = [[MTMathAtom]](), exponent = [MTMathAtom](), unitLatex = MTSiunitxUnitLatex()
         if options.parsesNumbers {
             let isPower = style.units == .power || style.units == .bracketPower
             // A prefix that becomes a power of ten is the same for all numbers
@@ -200,7 +200,7 @@ extension MTSiunitxFormatter {
         var phaseFormatter = self
         phaseFormatter.options.inputExponentMarkers = ""
         let phase = try phaseFormatter.polarPhase(phase)
-        var atoms: [MTMathAtom], unitLatex: String
+        var atoms: [MTMathAtom], unitLatex: MTSiunitxUnitLatex
         if options.parsesNumbers {
             guard let number = try MTSiunitxNumber.read(magnitude, options: options) else {
                 throw MTSiunitxError("Invalid number '\(magnitude)'")

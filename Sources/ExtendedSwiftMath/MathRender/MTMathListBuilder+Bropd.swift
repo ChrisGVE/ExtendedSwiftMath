@@ -90,6 +90,7 @@ extension MTMathListBuilder {
     private static func partialDerivative(of function: MTMathList, by variables: [MTMathList]) -> MTFraction {
         var powers = [(variable: MTMathList, latex: String, count: Int)]()
         for variable in variables {
+            variable.resolveChoices(isDisplay: false) // so that they can be compared
             let latex = self.mathListToString(variable)
             if let last = powers.last, last.latex == latex {
                 powers[powers.count - 1].count += 1

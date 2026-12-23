@@ -1824,4 +1824,50 @@ final class SiunitxPackageTests: XCTestCase {
             (#"\complexnum{1+4.5(6)(2)i}"#, #"1+(4.5\pm 0.6\pm 0.2)\mathrm{i}"#),
         ])
     }
+
+    /// The styles that TeX uses, checked with `lualatex`. For each `\U`, D stands for the unit in display style, which is
+    /// a fraction here, and I for the one in the other styles, which has a slash.
+    func testPerModeFollowsTheStyle() {
+        let formulas = [
+            (#"\U^{x}"#, "D"), (#"x^{\U}"#, "I"), (#"x_{\U}"#, "I"), (#"\frac{\U}{b}"#, "I"), (#"\frac{a}{\U}"#, "I"),
+            (#"\dfrac{\U}{b}"#, "I"), (#"\tfrac{\U}{b}"#, "I"), (#"\cfrac{\U}{b}"#, "I"), (#"\binom{\U}{b}"#, "I"),
+            (#"\genfrac{}{}{}{0}{\U}{b}"#, "I"), (#"{\U\over b}"#, "I"), (#"{a\over\U}"#, "I"), (#"\frac{\displaystyle\U}{b}"#, "D"),
+            (#"\sqrt{\U}"#, "D"), (#"\sqrt[\U]{x}"#, "I"), (#"\left(\U\right)"#, "D"), (#"\left(\frac{\U}{b}\middle|\U\right)"#, "ID"),
+            (#"\begin{matrix}\U\end{matrix}"#, "I"), (#"\begin{pmatrix}a&\U\end{pmatrix}"#, "I"),
+            (#"\begin{smallmatrix}\U\end{smallmatrix}"#, "I"), (#"\begin{cases}\U&\U\end{cases}"#, "II"),
+            (#"\begin{aligned}\U&\U\end{aligned}"#, "DD"), (#"x^{\begin{aligned}\U&\U\end{aligned}}"#, "DD"),
+            (#"\begin{matrix}x^{\U}&\displaystyle\U\end{matrix}"#, "ID"), (#"\sum_{\substack{\U\\\U}}"#, "II"),
+            (#"\textstyle\U"#, "I"), (#"\scriptstyle\U"#, "I"), (#"\textstyle a\displaystyle\U"#, "D"), (#"{\textstyle\U}\U"#, "ID"),
+            (#"{\textstyle a{\displaystyle\U}\U}\U"#, "DID"), (#"\overset{\U}{\U}"#, "ID"), (#"\stackrel{\U}{\U}"#, "ID"),
+            (#"\xrightarrow[\U]{\U}"#, "II"), (#"\hat{\U}\overline{\U}\underline{\U}\cancel{\U}"#, "DDDD"),
+            (#"\textcolor{red}{\U}\mathrlap{\U}\lefteqn{\U}\mathrm{\U}\pmod{\U}"#, "DDDDD"),
+            (#"\abs{\U}\norm{\U}\bra{\U}\Braket{\U|\U}"#, "DDDDD"), (#"\dv[\U]{\U}{x}"#, "III"), (#"\pd{\U}{\U}\br{\U}"#, "IID"),
+            (#"\ce{A$\U$}"#, "D"), (#"\ce{A^{$\U$}}"#, "I"), (#"\ce{A ->[$\U$][$\U$] B}"#, "II"), (#"x^{\ce{A$\U$}}"#, "I"),
+        ]
+        for (formula, expected) in formulas {
+            var error: NSError?
+            let list = MTMathListBuilder.build(fromString: #"\sisetup{display-per-mode=fraction,inline-per-mode=symbol}"#
+                + formula.replacingOccurrences(of: #"\U"#, with: #"\unit{\metre\per\second}"#), error: &error)
+            XCTAssertNil(error, formula)
+            let latex = MTMathListBuilder.mathListToString(list)
+                .replacingOccurrences(of: #"\frac{\mathrm{m}}{\mathrm{s}}"#, with: "D").replacingOccurrences(of: "/", with: "I")
+            XCTAssertEqual(latex.filter { "DI".contains($0) }, expected, formula)
+        }
+    }
+
+    func testPerModeOfQuantitiesFollowsTheStyle() {
+        let setup = #"\sisetup{display-per-mode=fraction,inline-per-mode=symbol}"#
+        check([
+            (#"x^{\qty{5}{\per\second}^a}"#, #"x^{5/\mathrm{s}^{a}}"#),
+            (#"\frac{\qtyrange{1}{2}{\metre\per\second}}{b}"#,
+             #"\frac{1\, \mathrm{m}/\mathrm{s}\  \mathrm{to}\  2\, \mathrm{m}/\mathrm{s}}{b}"#),
+            (#"\qty{5}{\per\second}_a^b"#, #"5\, \frac{1}{\mathrm{s}}^{b}_{a}"#),
+            (#"\left(\qty{1}{\metre\per\second}\middle|x\middle|\right)"#,
+             #"\left( 1\, \frac{\mathrm{m}}{\mathrm{s}}\middle| x\middle| \right) "#),
+            (#"\pd{u}{\unit{\metre\per\second},\unit{\metre\per\kelvin}}"#,
+             #"\frac{\partial ^{2}u}{\partial \mathrm{m}/\mathrm{s}\partial \mathrm{m}/\mathrm{K}}"#),
+        ].map { (setup + $0, $1) })
+        XCTAssertEqual(self.error(setup + #"\operatorname{a\unit{\per\second}}"#),
+                       #"The style inside \operatorname is not known, so nothing in it can depend on the style"#)
+    }
 }

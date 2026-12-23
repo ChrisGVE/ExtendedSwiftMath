@@ -330,6 +330,8 @@ Units and prefixes have a meaning only as the argument for a unit. Options chang
 
 Options for fonts, colors, text and tables have no effect. An option that is unknown, or that would change a number or a unit in a way that is not supported, is an error. When `preferredMaxLayoutWidth` is set, a line can break inside a quantity.
 
+`display-per-mode` and `inline-per-mode` follow the style that TeX uses at each place: a unit in an exponent, a fraction or a matrix takes the second one. A formula without delimiters counts as display style, also in a label whose `labelMode` is `.text`, so write `$...$` there.
+
 The output differs from the package on purpose where the package gets a result wrong, for example when it loses the unit or the comparator of a complex number. An imaginary part with a separate uncertainty is also always in brackets, as in `(4.5 \pm 0.6)\mathrm{i}`, unless `bracket-ambiguous-numbers` is `false`.
 
 ## Custom Operators
