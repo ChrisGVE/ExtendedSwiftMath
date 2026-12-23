@@ -753,17 +753,9 @@ For the full list of features and their implementation status, see [MISSING_FEAT
 `ExtendedSwiftMath` is available under the Apache License 2.0. See the [LICENSE](./LICENSE)
 and [NOTICE](./NOTICE) files for more info.
 
-### Fonts
-This distribution contains the following fonts. These fonts are
-licensed as follows:
-* Latin Modern Math: 
-    [GUST Font License](GUST-FONT-LICENSE.txt)
-* Tex Gyre Termes:
-    [GUST Font License](GUST-FONT-LICENSE.txt)
-* [XITS Math](https://github.com/khaledhosny/xits-math):
-    [Open Font License](OFL.txt)
-* [KpMath Light/KpMath Sans](http://scripts.sil.org/OFL):
-    [SIL Open Font License](OFL.txt)
+It contains code from SwiftMath and iosMath, which was published under the MIT License, and
+12 fonts under the GUST Font License or the SIL Open Font License. Their notices are in
+[THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
 
 ## Acknowledgments
 

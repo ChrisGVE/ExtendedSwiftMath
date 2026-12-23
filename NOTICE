@@ -2,3 +2,7 @@ ExtendedSwiftMath
 Copyright 2026 Christian C. Berclaz
 
 Licensed under the Apache License, Version 2.0
+
+This product contains code from SwiftMath (Copyright (c) 2023 Computer Inspirations)
+and iosMath (Copyright (c) 2013 MathChat), published under the MIT License, and fonts
+with their own licenses. See THIRD-PARTY-NOTICES.md.
