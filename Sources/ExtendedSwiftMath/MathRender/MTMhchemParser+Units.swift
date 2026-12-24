@@ -10,7 +10,8 @@ import Foundation
 /// Turns a physical quantity such as `1.2e3 kJ//mol` into atoms.
 ///
 /// A quantity is a number, which can be a range or have an uncertainty, followed by units. Either part can be
-/// missing. An operator such as `=` after the units starts another quantity.
+/// missing. An operator such as `=` after the units starts another quantity. A line can only break behind such an
+/// operator.
 struct MTMhchemUnitParser {
 
     /// The units between two `//`, divided by single slashes.
@@ -53,12 +54,24 @@ struct MTMhchemUnitParser {
     /// Parses a quantity.
     static func quantity(_ source: MTMhchemSource, _ range: Range<Int>) -> MTMathList {
         var parser = MTMhchemUnitParser(source: source, range: range)
+        var lineGroup = MTLineGroup()
         while parser.position < parser.end && source.error == nil {
+            let start = parser.atoms.count
             let number = parser.parseNumbers()
             parser.parseUnits(after: number)
+            // The operators between two quantities stay with the first one
+            var isBetweenQuantities = start > 0
+            for atom in parser.atoms[start...] {
+                if isBetweenQuantities && atom.type != .relation && atom.type != .binaryOperator {
+                    isBetweenQuantities = false
+                    lineGroup = MTLineGroup()
+                }
+                atom.lineGroup = lineGroup
+            }
         }
         if parser.atoms.last?.type == .binaryOperator {
             parser.atoms.append(MTMhchemParser.emptyAtom())
+            parser.atoms.last?.lineGroup = lineGroup
         }
         return MTMathList(atoms: parser.atoms)
     }

@@ -351,4 +351,36 @@ final class LineGroupTests: XCTestCase {
     func testQuantitiesNextToEachOther() throws {
         try assertPieces(#"\qty{1}{km}\qty{22}{m}\num{3}\num{4}"#, ["1km", "22m", "3", "4"])
     }
+
+    func testPhysicalUnits() throws {
+        for (latex, pieces) in [
+            (#"\pu{12 km}"#, ["12 km"]),
+            (#"\pu{12345.678 kg}"#, ["12345.678 kg"]),
+            (#"\pu{1.2e3 kJ//mol}"#, ["1.2⋅103 [kJ/mol]"]),
+            (#"\pu{1.2+-0.3 m s-1}"#, ["1.2±0.3 ms−1"]),
+            (#"\pu{1//2 m}"#, ["[1/2m]"]),
+            (#"\pu{(1.2+-0.3) m}"#, ["(1.2±0.3) m"]),
+            (#"\pu{5 J/mol K}"#, ["5 J/molK"]),
+            // An operator after the units starts another quantity
+            (#"\pu{1 km = 1000 m}"#, ["1 km=", "1000 m"]),
+            (#"\pu{1 m = 100 cm = 1000 mm}"#, ["1 m=", "100 cm=", "1000 mm"]),
+            (#"\pu{= 5 m}"#, ["=5 m"]),
+            (#"\pu{5 m +-}"#, ["5 m±"]),
+            (#"\pu{5 m = -3 m}"#, ["5 m=", "−3 m"]),
+        ] { try assertPieces(latex, pieces) }
+        // Without the second quantity, the sign would not be an operator
+        XCTAssertEqual(textWithBreaks(display(try parse(#"\pu{5 m +- 1 m}"#), 1)), "5 m±|1 m")
+    }
+
+    func testPhysicalUnitsInFormula() throws {
+        try assertStaysTogetherInFormulas(#"\pu{1.2e3 kJ//mol}"#, "1.2⋅103 [kJ/mol]")
+        try assertPieces(#"\pu{5 s}\pu{6 s}\num{7}"#, ["5 s", "6 s", "7"])
+    }
+
+    func testChemicalFormulasBreakAsBefore() throws {
+        let list = try parse(#"\ce{Zn^2+ + 2OH- -> A + B + C}"#)
+        XCTAssertTrue(list.atoms.allSatisfy { $0.lineGroup == nil })
+        let nested = try parse(#"\ce{A ->[\pu{25 °C}] B + $\num{12}$ C}"#)
+        XCTAssertEqual(nested.atoms.filter { $0.lineGroup != nil }.map(\.nucleus), ["1", "2"])
+    }
 }
