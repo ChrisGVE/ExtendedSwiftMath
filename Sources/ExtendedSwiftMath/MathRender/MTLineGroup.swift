@@ -20,6 +20,20 @@ extension Array where Element == MTMathAtom {
     func setLineGroup(_ group: MTLineGroup?) {
         for atom in self { atom.lineGroup = group }
     }
+
+    /// The same atoms in a new group.
+    func inLineGroup() -> [MTMathAtom] {
+        self.setLineGroup(MTLineGroup())
+        return self
+    }
+
+    /// Puts atoms without a group into that of the atom before them, and those at the start into the first group.
+    func extendLineGroups() {
+        var group = self.lazy.compactMap { $0.lineGroup }.first
+        for atom in self {
+            if let own = atom.lineGroup { group = own } else { atom.lineGroup = group }
+        }
+    }
 }
 
 extension MTMathAtom {

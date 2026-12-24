@@ -17,7 +17,7 @@ extension MTSiunitxFormatter {
     }
 
     private func singleQuantity(_ number: String, _ unit: String) throws -> [MTMathAtom] {
-        guard options.parsesNumbers else { return try self.joined(self.math(number), self.unitLatex(unit)) }
+        guard options.parsesNumbers else { return try self.joined(self.math(number).inLineGroup(), self.unitLatex(unit)) }
         guard let value = try MTSiunitxNumber.read(number, options: options) else { return try self.unit(unit) }
         var numbers = [value]
         let unit = try self.unitLatex(unit, for: &numbers) { try $0[0].process(options) }
@@ -62,25 +62,40 @@ extension MTSiunitxFormatter {
     /// Writes a number with its unit. The unit belongs to the number and to the uncertainty.
     func atoms(of number: MTSiunitxNumber, unit: MTSiunitxUnitLatex) throws -> [MTMathAtom] {
         var parts = try self.parts(of: number)
-        if parts.tolerance.isEmpty { return try self.joined(parts.atoms, unit) }
+        if parts.tolerance.isEmpty { return try self.joined(parts.atoms.inLineGroup(), unit) }
         switch options.separateUncertaintyUnits {
         case .single: break
         case .bracket: parts.addBrackets()
         case .repeat:
             let tolerance = parts.tolerance + parts.exponent.map { $0.copy() }
             parts.tolerance = []
-            return try self.joined(parts.atoms, unit) + self.joined(tolerance, unit)
+            let quantity = try self.joined(parts.atoms.inLineGroup(), unit)
+            tolerance.setLineGroup(quantity.last?.lineGroup)
+            return try quantity + self.joined(tolerance, unit)
         }
-        return try self.joined(parts.atoms, unit)
+        return try self.joined(parts.atoms.inLineGroup(), unit)
     }
 
-    /// Puts a unit after a number.
+    /// Puts a unit after a number, which has its line groups already. The unit belongs to the last of them, unless a line
+    /// can break in front of it.
     func joined(_ number: [MTMathAtom], _ unit: MTSiunitxUnitLatex) throws -> [MTMathAtom] {
+        let numberGroup = number.last?.lineGroup ?? MTLineGroup()
+        let unitGroup = options.allowsQuantityBreaks ? MTLineGroup() : numberGroup
         func atoms(_ unit: String) throws -> [MTMathAtom] {
-            if number.isEmpty || unit.isEmpty { return try self.latex(unit) }
-            // The number takes the place of the 1 in 1/s
-            if unit.hasPrefix("1") { return try self.latex(String(unit.dropFirst())) }
-            return try self.latex(options.quantityProduct) + self.latex(unit)
+            var product = [MTMathAtom](), atoms: [MTMathAtom], group = unitGroup
+            if number.isEmpty || unit.isEmpty {
+                atoms = try self.latex(unit)
+            } else if unit.hasPrefix("1") {
+                // The number takes the place of the 1 in 1/s
+                atoms = try self.latex(String(unit.dropFirst()))
+                group = numberGroup
+            } else {
+                product = try self.latex(options.quantityProduct)
+                atoms = try self.latex(unit)
+            }
+            product.setLineGroup(numberGroup)
+            atoms.setLineGroup(group)
+            return product + atoms
         }
         let display = try atoms(unit.display)
         if unit.inline == unit.display { return number + display }
@@ -260,9 +275,10 @@ extension MTSiunitxFormatter {
     private func components(_ parts: [[MTMathAtom]], _ style: MTSiunitxOptions.Sexagesimal) throws -> [MTMathAtom] {
         var atoms = [MTMathAtom]()
         for (part, unit) in zip(parts, style.units) where !part.isEmpty {
-            if !atoms.isEmpty { atoms += try self.words(style.separator) }
+            let number = try (atoms.isEmpty ? [] : self.words(style.separator)) + part
+            number.setLineGroup(atoms.last?.lineGroup ?? MTLineGroup())
             let formatter = try self.applyingOptions(of: unit)
-            atoms += try formatter.joined(part, formatter.unitLatex(unit))
+            atoms += try formatter.joined(number, formatter.unitLatex(unit))
         }
         return atoms
     }

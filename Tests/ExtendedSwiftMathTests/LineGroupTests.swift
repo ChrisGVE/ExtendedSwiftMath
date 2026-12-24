@@ -184,4 +184,171 @@ final class LineGroupTests: XCTestCase {
             XCTAssertTrue(list.atoms.allSatisfy { $0.lineGroup === group })
         }
     }
+
+    // MARK: Commands of siunitx and mhchem
+
+    /// The characters in a display and in everything inside it, with `|` for each line break.
+    private func textWithBreaks(_ display: MTDisplay) -> String {
+        switch display {
+        case let list as MTMathListDisplay:
+            return lines(in: list).map { $0.displays.map(textWithBreaks).joined() }.joined(separator: "|")
+        case let fraction as MTFractionDisplay:
+            return "[" + textWithBreaks(fraction.numerator!) + "/" + textWithBreaks(fraction.denominator!) + "]"
+        case let radical as MTRadicalDisplay: return "√" + textWithBreaks(radical.radicand!)
+        default: return Self.text(display)
+        }
+    }
+
+    /// Checks that a line can break between the pieces, and nowhere else, whatever the maximum width is. All atoms of
+    /// the formula have to be in a group.
+    private func assertPieces(_ latex: String, _ pieces: [String], file: StaticString = #filePath, line: UInt = #line) throws {
+        let list = try parse(latex, file: file, line: line)
+        let natural = display(list)
+        XCTAssertEqual(lines(in: display(list, natural.width)).count, 1, "\(latex) at its own width", file: file, line: line)
+        for width in stride(from: CGFloat(1), to: natural.width + 4, by: 4) {
+            var rest = pieces[...]
+            for part in lines(in: display(list, width)) {
+                let message = "\(latex) at \(width): \(part.text)"
+                XCTAssertLessThanOrEqual(part.start, 0.01, message, file: file, line: line)
+                var count = 1
+                while count < rest.count && rest.prefix(count).joined() != part.text { count += 1 }
+                XCTAssertEqual(part.text, rest.prefix(count).joined(), message, file: file, line: line)
+                if width == 1 { XCTAssertEqual(count, 1, message, file: file, line: line) }
+                if count > 1 { XCTAssertLessThanOrEqual(part.width, width + 0.01, message, file: file, line: line) }
+                rest = rest.dropFirst(count)
+            }
+            XCTAssertEqual(rest, [], "\(latex) at \(width)", file: file, line: line)
+        }
+        try self.assertLinesAreGroups(latex, file: file, line: line)
+    }
+
+    /// Checks that each line in the smallest width looks like a group that is typeset alone.
+    private func assertLinesAreGroups(_ latex: String, file: StaticString, line: UInt) throws {
+        let list = try parse(latex, file: file, line: line)
+        var groups = [[MTMathAtom]]()
+        for atom in list.atoms {
+            XCTAssertNotNil(atom.lineGroup, latex, file: file, line: line)
+            if let last = groups.last?.last, last.lineGroup === atom.lineGroup { groups[groups.count - 1].append(atom) } else { groups.append([atom]) }
+        }
+        func shape(_ line: Line) -> [String] {
+            line.displays.map {
+                String(format: "%.2f %.2f %.2f ", $0.position.x, $0.position.y - line.displays[0].position.y, $0.width) + Self.text($0)
+            }
+        }
+        let parts = lines(in: display(list, 1))
+        XCTAssertEqual(parts.map(shape), groups.map { shape(lines(in: display(MTMathList(atoms: $0)))[0]) }, latex, file: file, line: line)
+    }
+
+    func testNumbersAndQuantitiesStayTogether() throws {
+        let cases = [
+            (#"\num{12345.678}"#, "12345.678"),
+            (#"\num{1.2e3}"#, "1.2×103"),
+            (#"\num{<5}"#, "<5"),
+            (#"\num{-5.5(2)}"#, "−5.5(2)"),
+            (#"\num[uncertainty-mode=separate]{1.2(3)e4}"#, "(1.2±0.3)×104"),
+            (#"\num[parse-numbers=false]{5+6}"#, "5+6"),
+            (#"\qty{12}{km}"#, "12km"),
+            (#"\qty{12}{\kilo\metre\per\second}"#, "12kms−1"),
+            (#"\qty{12345.678}{\kilo\metre\squared}"#, "12345.678km2"),
+            (#"\qty[per-mode=symbol]{5}{\metre\per\second}"#, "5m/s"),
+            (#"\qty[per-mode=fraction]{5}{\metre\per\second}"#, "5[m/s]"),
+            (#"\qty[per-mode=symbol]{5}{\per\second}"#, "5/s"),
+            (#"\qty[display-per-mode=fraction]{5}{\metre\per\second}"#, "5[m/s]"),
+            (#"\textstyle\qty[display-per-mode=fraction]{5}{\metre\per\second}"#, "5ms−1"),
+            (#"\qty[separate-uncertainty-units=repeat,uncertainty-mode=separate]{5(1)}{\metre}"#, "5m±1m"),
+            (#"\qty[parse-numbers=false]{5+6}{m}"#, "5+6m"),
+            (#"\unit{\metre\second}"#, "ms"),
+            (#"\unit[per-mode=symbol]{\metre\per\second}"#, "m/s"),
+            (#"\unit{kg.m/s^2}"#, "kgm/s2"),
+            (#"\ang{1;2;3}"#, "1°2′3′′"),
+            (#"\ang[angle-separator=\ ]{1;2;3}"#, "1° 2′ 3′′"),
+            (#"\ang{12.3}"#, "12.3°"),
+            (#"\duration{1;2;3}"#, "1h 2min 3s"),
+            (#"\complexnum{1+2i}"#, "1+2i"),
+            (#"\complexnum{1:30}"#, "1∠30°"),
+            (#"\complexqty{1+2i}{m}"#, "(1+2i)m"),
+            (#"\SI{5}[\$]{m}"#, "$5m"),
+        ]
+        for (latex, text) in cases {
+            if latex.hasPrefix(#"\textstyle"#) {
+                XCTAssertEqual(textWithBreaks(display(try parse(latex), 1)), text, latex)
+            } else {
+                try assertPieces(latex, [text])
+            }
+        }
+    }
+
+    func testListsBreakAfterSeparators() throws {
+        try assertPieces(#"\numlist{1;22;333}"#, ["1, ", "22 and ", "333"])
+        try assertPieces(#"\numrange{1}{22}"#, ["1 to ", "22"])
+        try assertPieces(#"\numproduct{1x22x333}"#, ["1×", "22×", "333"])
+        try assertPieces(#"\numproduct[product-mode=phrase]{1x22}"#, ["1 by ", "22"])
+        try assertPieces(#"\qtylist{1;22;333}{m}"#, ["1m, ", "22m and ", "333m"])
+        try assertPieces(#"\qtyrange{1}{22}{m}"#, ["1m to ", "22m"])
+        try assertPieces(#"\qtyproduct{1x22x333}{m}"#, ["1m×", "22m×", "333m"])
+        // What stands before or after all items belongs to the first or the last one
+        try assertPieces(#"\qtylist[list-units=single]{1;22;333}{m}"#, ["1, ", "22 and ", "333m"])
+        try assertPieces(#"\qtylist[list-units=bracket]{1;22;333}{m}"#, ["(1, ", "22 and ", "333)m"])
+        try assertPieces(#"\numlist[list-exponents=combine]{1e3;22e3}"#, ["1 and ", "22×103"])
+        try assertPieces(#"\numlist[list-exponents=combine-bracket]{1e3;22e3}"#, ["(1 and ", "22)×103"])
+        try assertPieces(#"\qtyproduct[product-units=power]{1x22}{\metre}"#, ["1×", "22m2"])
+        try assertPieces(#"\qtyproduct[product-units=bracket-power]{1x22}{\metre}"#, ["(1×", "22)m2"])
+        try assertPieces(#"\qtyrange[range-open-phrase={from }]{1}{22}{m}"#, ["from 1m to ", "22m"])
+        try assertPieces(#"\qtylist[list-independent-prefix,prefix-mode=combine-exponent]{1e3;22e6}{\metre}"#, ["1km and ", "22Mm"])
+        try assertPieces(#"\qtylist[parse-numbers=false]{1;22}{m}"#, ["1m and ", "22m"])
+        try assertPieces(#"\numlist{1}"#, ["1"])
+    }
+
+    func testAllowQuantityBreaks() throws {
+        try assertPieces(#"\qty[allow-quantity-breaks]{12}{km}"#, ["12", "km"])
+        try assertPieces(#"\qty[allow-quantity-breaks=true]{1.2e3}{\metre\second}"#, ["1.2×103", "ms"])
+        try assertPieces(#"\qty[allow-number-unit-breaks]{12}{km}"#, ["12", "km"])
+        try assertPieces(#"\sisetup{allow-quantity-breaks}\qty{12}{km}"#, ["12", "km"])
+        try assertPieces(#"\sisetup{allow-quantity-breaks}\qty[allow-quantity-breaks=false]{12}{km}"#, ["12km"])
+        try assertPieces(#"\DeclareSIUnit[allow-quantity-breaks]\foo{fo}\qty{12}{\foo}\qty{34}{m}"#, ["12", "fo", "34m"])
+        try assertPieces(#"\qty[allow-quantity-breaks,display-per-mode=fraction]{5}{\metre\per\second}"#, ["5", "[m/s]"])
+        // The number is a part of the unit, and with several units each number stays behind the unit in front of it
+        try assertPieces(#"\qty[allow-quantity-breaks,per-mode=symbol]{5}{\per\second}"#, ["5/s"])
+        try assertPieces(#"\ang[allow-quantity-breaks]{1;2;3}"#, ["1", "°2", "′3", "′′"])
+        try assertPieces(#"\complexqty[allow-quantity-breaks]{1:30}{m}"#, ["1∠30°", "m"])
+        try assertPieces(#"\SI[allow-quantity-breaks]{5}[\$]{m}"#, ["$5", "m"])
+        try assertPieces(#"\qtylist[allow-quantity-breaks]{1;2}{m}"#, ["1", "m and ", "2", "m"])
+        try assertPieces(#"\qty[allow-quantity-breaks,separate-uncertainty-units=repeat,uncertainty-mode=separate]{5(1)}{\metre}"#, ["5", "m±1", "m"])
+        // Numbers have no such places
+        try assertPieces(#"\num[allow-quantity-breaks,allow-uncertainty-breaks,uncertainty-mode=separate]{1.2(3)}"#, ["1.2±0.3"])
+    }
+
+    /// Checks that a quantity stays on one line inside many formulas, and that nothing is lost.
+    private func assertStaysTogetherInFormulas(_ quantity: String, _ text: String) throws {
+        let formulas = ["x=%", "%=x", "abc%def", "x^2%y_2", #"a\quad %\quad b"#, #"\text{The value is } % \text{ and more text}"#,
+                        "a, %, b", "1%2", "%^2+1", "%_a^b", "%^2^3", "a+(%)^2+b", #"\color{#ff0000}{a+%+b}"#, #"\textcolor{#ff0000}{a+%+b}"#, #"\colorbox{#ff0000}{a+%}"#,
+                        #"\left(a+%+b\right)"#, #"\left(a+b\middle|%+c\right)"#, #"\frac{a+%}{%}+b"#, #"\sqrt{%}+c"#, "a^{%}+b", "{%}+{%}",
+                        #"\begin{matrix}a & % \\ % & b\end{matrix}+c"#, #"\mathbf{%}+c"#, #"\boldsymbol{%}+c"#]
+        for formula in formulas {
+            let latex = formula.replacingOccurrences(of: "%", with: quantity)
+            let list = try parse(latex)
+            let bold = formula.contains(#"\mathbf"#) || formula.contains(#"\boldsymbol"#)
+            let whole = textWithBreaks(display(list))
+            let expected = bold ? String(whole.prefix(while: { $0 != "+" })) : text
+            let count = whole.components(separatedBy: expected).count
+            XCTAssertGreaterThan(count, 1, latex)
+            for width in stride(from: CGFloat(1), to: display(list).width + 16, by: 16) {
+                let result = textWithBreaks(display(list, width))
+                XCTAssertEqual(result.components(separatedBy: expected).count, count, "\(latex) at \(width): \(result)")
+                // The size of a delimiter, and with it its kind, depends on the number of lines
+                let ignored: Set<Character> = ["|", "∑"]
+                XCTAssertEqual(result.filter { !ignored.contains($0) }, whole.filter { !ignored.contains($0) }, "\(latex) at \(width)")
+            }
+        }
+    }
+
+    func testQuantityInFormula() throws {
+        try assertStaysTogetherInFormulas(#"\qty{12.3}{\kilo\metre\per\second}"#, "12.3kms−1")
+        try assertStaysTogetherInFormulas(#"\num{1.2e3}"#, "1.2×103")
+        try assertStaysTogetherInFormulas(#"\qty[per-mode=fraction]{5}{\metre\per\second}"#, "5[m/s]")
+    }
+
+    func testQuantitiesNextToEachOther() throws {
+        try assertPieces(#"\qty{1}{km}\qty{22}{m}\num{3}\num{4}"#, ["1km", "22m", "3", "4"])
+    }
 }

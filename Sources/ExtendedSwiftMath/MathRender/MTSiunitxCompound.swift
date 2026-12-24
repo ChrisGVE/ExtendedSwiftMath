@@ -48,7 +48,9 @@ extension MTSiunitxFormatter {
         let texts = texts.filter { !$0.allSatisfy { $0.isWhitespace } }
         if texts.isEmpty { return [] }
         if let unit = unit, style.hasIndependentPrefix, options.prefixMode == .combineExponent, texts.count > 1 {
-            return try separators.start + self.joined(texts.map { try self.quantity($0, unit) }, separators)
+            let atoms = try separators.start + self.joined(texts.map { try self.quantity($0, unit) }, separators)
+            atoms.extendLineGroups()
+            return atoms
         }
 
         var formatter = self
@@ -83,11 +85,14 @@ extension MTSiunitxFormatter {
             }
             items = try numbers.map {
                 isRepeated ? try formatter.atoms(of: $0, unit: unitLatex)
-                    : try formatter.atoms(of: $0, hasCommonExponent: !exponent.isEmpty)
+                    : try formatter.atoms(of: $0, hasCommonExponent: !exponent.isEmpty).inLineGroup()
             }
         } else {
             unitLatex = try self.unitLatex(unit ?? "")
-            items = try texts.map { isRepeated ? try self.joined(self.math($0), unitLatex) : try self.math($0) }
+            items = try texts.map {
+                let number = try self.math($0).inLineGroup()
+                return isRepeated ? try self.joined(number, unitLatex) : number
+            }
         }
 
         let hasUnitBrackets = unit != nil && (style.units == .bracket || style.units == .bracketPower)
@@ -100,6 +105,8 @@ extension MTSiunitxFormatter {
         } else {
             atoms = hasUnitBrackets ? open + start + atoms + close : start + atoms
         }
+        // A line can break behind the separators. Brackets and a common exponent stay with the number next to them.
+        atoms.extendLineGroups()
         return isRepeated ? atoms : try self.joined(atoms, unitLatex)
     }
 
@@ -164,7 +171,7 @@ extension MTSiunitxFormatter {
         if !exponent.isEmpty && options.bracketsAmbiguousNumbers || !unit.isEmpty && numbers.count > 1 {
             atoms = [Self.open] + atoms + [Self.close]
         }
-        return try self.joined(atoms + exponent, unit)
+        return try self.joined((atoms + exponent).inLineGroup(), unit)
     }
 
     /// Writes a number with the imaginary unit, which can stand on both sides of the digits. Without brackets, the
@@ -213,7 +220,7 @@ extension MTSiunitxFormatter {
             unitLatex = try self.unitLatex(unit)
         }
         atoms += try self.latex("\\angle") + phase
-        return try self.joined(atoms, unitLatex)
+        return try self.joined(atoms.inLineGroup(), unitLatex)
     }
 
     private func polarPhase(_ text: String) throws -> [MTMathAtom] {

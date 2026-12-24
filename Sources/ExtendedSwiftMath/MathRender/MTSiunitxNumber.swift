@@ -559,10 +559,10 @@ extension MTSiunitxFormatter {
 
     /// Reads a number, changes it as the options say, and writes it.
     func number(_ text: String) throws -> [MTMathAtom] {
-        guard options.parsesNumbers else { return try self.math(text) }
+        guard options.parsesNumbers else { return try self.math(text).inLineGroup() }
         guard var number = try MTSiunitxNumber.read(text, options: options) else { return [] }
         try number.process(options)
-        return try self.atoms(of: number)
+        return try self.atoms(of: number).inLineGroup()
     }
 
     /// The atoms of a number. An exponent can also follow after several numbers.

@@ -134,6 +134,8 @@ struct MTSiunitxOptions {
     var prefixMode = PrefixMode.input
     var extractsMassInKilograms = true
     var separateUncertaintyUnits = UncertaintyUnits.bracket
+    /// Whether a line can break between a number and its unit.
+    var allowsQuantityBreaks = false
 
     // MARK: Several numbers
 
@@ -190,6 +192,7 @@ extension MTSiunitxOptions {
         "sticky-per": \.hasStickyPer,
         "power-half-as-sqrt": \.writesHalfPowerAsRoot,
         "extract-mass-in-kilograms": \.extractsMassInKilograms,
+        "allow-quantity-breaks": \.allowsQuantityBreaks,
         "list-independent-prefix": \.list.hasIndependentPrefix,
         "product-independent-prefix": \.product.hasIndependentPrefix,
         "range-independent-prefix": \.range.hasIndependentPrefix,
@@ -264,6 +267,7 @@ extension MTSiunitxOptions {
         "add-arc-degree-zero": ["fill-angle-degrees"],
         "add-arc-minute-zero": ["fill-angle-minutes"],
         "add-arc-second-zero": ["fill-angle-seconds"],
+        "allow-number-unit-breaks": ["allow-quantity-breaks"],
         "arc-separator": ["angle-separator"],
         "bracket-numbers": ["bracket-ambiguous-numbers"],
         "number-unit-product": ["quantity-product"],
@@ -312,8 +316,8 @@ extension MTSiunitxOptions {
         "exponent-product=\(exponentProduct),inter-unit-product=\(unitProduct),output-decimal-marker=\(decimalMarker)"
     }
 
-    /// Options that are accepted without an effect, because they are about text mode, fonts, colors, tables, line
-    /// breaks or commands outside formulas, or because the package has removed them.
+    /// Options that are accepted without an effect, because they are about text mode, fonts, colors, tables or commands
+    /// outside formulas, or because the package has removed them.
     private static let ignored: Set<String> = [
         // Fonts, text mode and colors
         "color", "number-color", "unit-color", "negative-color", "mode", "number-mode", "unit-mode", "propagate-math-font",
@@ -321,8 +325,8 @@ extension MTSiunitxOptions {
         "text-series-to-math", "text-font-command", "text-subscript-command", "text-superscript-command",
         "unit-font-command", "detect-all", "detect-family", "detect-mode", "detect-none", "detect-shape", "detect-weight",
         "reset-font-series",
-        // Line breaks
-        "allow-quantity-breaks", "allow-number-unit-breaks", "allow-uncertainty-breaks",
+        // A line never breaks inside a number
+        "allow-uncertainty-breaks",
         // Commands outside formulas
         "free-standing-units", "overwrite-commands", "overwrite-functions", "space-before-unit", "unit-optional-argument",
         "use-xspace", "disable-deprecated-commands", "disable-deprecated-options",

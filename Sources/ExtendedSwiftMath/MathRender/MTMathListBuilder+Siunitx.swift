@@ -78,7 +78,9 @@ public extension MTPackage {
             "SI": command { command in
                 let number = try command.next(), unitInFront = try command.nextOption(), unit = try command.next()
                 let formatter = try command.formatter(unit: unit)
-                return try formatter.unit(unitInFront ?? "") + formatter.quantity(number, unit)
+                let front = try formatter.unit(unitInFront ?? ""), quantity = try formatter.quantity(number, unit)
+                if let group = quantity.first?.lineGroup { front.setLineGroup(group) }
+                return front + quantity
             },
             "SIlist": quantityList,
             "SIrange": quantityRange,
@@ -264,6 +266,7 @@ struct MTSiunitxFormatter {
         ordinary.fontStyle = atom.fontStyle
         ordinary.superScript = atom.superScript
         ordinary.subScript = atom.subScript
+        ordinary.lineGroup = atom.lineGroup
         return ordinary
     }
 
