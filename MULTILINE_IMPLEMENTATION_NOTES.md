@@ -53,6 +53,14 @@ ExtendedSwiftMath supports automatic line breaking (multiline display) for mathe
 - Used for very long single text atoms
 - Fallback for cases where interatom breaking doesn't apply
 
+### Line Groups
+
+Some atoms have to stay on one line, such as those of a quantity of `siunitx` or `\pu`. They refer to the same `MTLineGroup` object (`MTMathAtom.lineGroup`), and atoms of different groups are not fused. `createDisplayAtoms()` measures a group before it is laid out:
+
+- If the group does not fit on the current line, a new line starts in front of it.
+- Inside the group, `maxWidth` is 0, which turns off both kinds of line breaks, also in nested lists.
+- A line can break directly after the group. After a group that is wider than the line, it always does.
+
 ## Fully Supported Cases
 
 ### ✅ Simple Equations

@@ -443,6 +443,7 @@ label.preferredMaxLayoutWidth = 0  // No breaking
 - **Breaking algorithm**: Greedy - breaks immediately when projected width exceeds constraint
 - **Width calculation**: Includes inter-element spacing according to TeX spacing rules
 - **Number protection**: Numbers in patterns like "3.14", "1,000", etc. are kept intact
+- **Quantities**: Numbers and quantities of `siunitx` and `\pu` stay on one line (see [EXAMPLES.md](EXAMPLES.md#numbers-and-quantities))
 - **Supports locales**: English, French, Swiss number formats
 
 ### Included Features

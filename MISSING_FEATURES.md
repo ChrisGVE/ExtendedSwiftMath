@@ -218,7 +218,6 @@ The commands of the LaTeX packages `amssymb`, `physics`, `braket`, `bropd`, `mhc
 - Conversion of complex numbers between the cartesian and the polar form (`complex-mode`)
 - Symbols over the decimal marker of an angle (`angle-symbol-over-decimal`)
 - Other characters for the parts of a number in the input, except for the decimal marker and the exponent
-- Quantities that a line break cannot split (`allow-quantity-breaks = false`, the default of the package)
 
 ---
 

@@ -298,6 +298,8 @@ A formula breaks across lines like any other expression when `preferredMaxLayout
 | `kJ/mol`, `kJ//mol` | Quotients, with a slash or as a fraction |
 | `°C`, `^oC`, `\mu m`, `\Omega` | Symbols |
 
+When `preferredMaxLayoutWidth` is set, a line does not break inside a quantity. In `\pu{1 km = 1000 m}`, it can break after the `=`.
+
 ## Numbers and Quantities
 ```LaTeX
 \num{12345.678(9)e-3} \quad \unit{\kilo\gram\metre\per\square\second} \quad \qty{20}{\degreeCelsius}
@@ -328,7 +330,9 @@ Units and prefixes have a meaning only as the argument for a unit. Options chang
 
 `\DeclareSIPrefix`, `\DeclareSIPower` and `\DeclareSIQualifier` declare the other parts of a unit. To have the settings in every formula, load the package with a [preamble](README.md#packages).
 
-Options for fonts, colors, text and tables have no effect. An option that is unknown, or that would change a number or a unit in a way that is not supported, is an error. When `preferredMaxLayoutWidth` is set, a line can break inside a quantity.
+Options for fonts, colors, text and tables have no effect. An option that is unknown, or that would change a number or a unit in a way that is not supported, is an error.
+
+When `preferredMaxLayoutWidth` is set, a line never breaks inside a number, a unit or a quantity. Lists, ranges and products can break after each separator. With the option `allow-quantity-breaks`, a line can also break between a number and its unit. A quantity that is wider than the line is drawn completely on a line of its own. In LaTeX, a line can also break after the × of a power of ten, after the sign in a complex number, and after the ± in front of an uncertainty. Here these parts stay together, whatever the value of `allow-uncertainty-breaks` is.
 
 `display-per-mode` and `inline-per-mode` follow the style that TeX uses at each place: a unit in an exponent, a fraction or a matrix takes the second one. A formula without delimiters counts as display style, also in a label whose `labelMode` is `.text`, so write `$...$` there.
 
