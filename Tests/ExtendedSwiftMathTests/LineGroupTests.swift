@@ -383,4 +383,22 @@ final class LineGroupTests: XCTestCase {
         let nested = try parse(#"\ce{A ->[\pu{25 °C}] B + $\num{12}$ C}"#)
         XCTAssertEqual(nested.atoms.filter { $0.lineGroup != nil }.map(\.nucleus), ["1", "2"])
     }
+
+    // MARK: Found by the review
+
+    func testInvisibleAtomsAfterWideGroupDoNotAddLines() throws {
+        let expected = lines(in: display(try parse(#"\qty{1234567.8901}{\kilo\metre}+x"#), 100))
+        XCTAssertEqual(expected.count, 2)
+        for between in ["{}", #"\quad{}"#, "{}{}", #"{}\quad"#, #"\textstyle{}"#] {
+            let lines = self.lines(in: display(try parse(#"\qty{1234567.8901}{\kilo\metre}"# + between + "+x"), 100))
+            let last = try XCTUnwrap(lines.last, between)
+            XCTAssertEqual(last.text, "+𝑥", between)
+            XCTAssertEqual(last.displays[0].position.y, expected[1].displays[0].position.y, accuracy: 0.01, between)
+        }
+    }
+
+    func testSecondScriptStaysWithQuantity() throws {
+        try assertPieces(#"\qty{5}{m^2}^3"#, ["5m23"])
+        try assertPieces(#"\qty[display-per-mode=power, inline-per-mode=symbol]{5}{\metre\per\second}^2"#, ["5ms−12"])
+    }
 }

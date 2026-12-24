@@ -716,6 +716,8 @@ class MTTypesetter {
     private func performInteratomLineBreak() {
         // Reset optimization flag - after breaking, we need to check again
         remainingContentFits = false
+        // The last line group is on the line before now, also if the atom that starts the new line is invisible
+        followsLineGroup = false
 
         // Flush the current line
         if currentLine.length > 0 {

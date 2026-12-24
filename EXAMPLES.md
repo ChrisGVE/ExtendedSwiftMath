@@ -332,7 +332,7 @@ Units and prefixes have a meaning only as the argument for a unit. Options chang
 
 Options for fonts, colors, text and tables have no effect. An option that is unknown, or that would change a number or a unit in a way that is not supported, is an error.
 
-When `preferredMaxLayoutWidth` is set, a line never breaks inside a number, a unit or a quantity. Lists, ranges and products can break after each separator. With the option `allow-quantity-breaks`, a line can also break between a number and its unit. A quantity that is wider than the line is drawn completely on a line of its own. In LaTeX, a line can also break after the × of a power of ten, after the sign in a complex number, and after the ± in front of an uncertainty. Here these parts stay together, whatever the value of `allow-uncertainty-breaks` is.
+When `preferredMaxLayoutWidth` is set, a line never breaks inside a number, a unit or a quantity. Lists, ranges and products can break after each separator. With the option `allow-quantity-breaks`, a line can also break between a number and its unit. A quantity that is wider than the line starts on a new line and is drawn completely. In LaTeX, a line can also break after the × of a power of ten, after the sign in a complex number, and after the ± in front of an uncertainty. Here these parts stay together, whatever the value of `allow-uncertainty-breaks` is.
 
 `display-per-mode` and `inline-per-mode` follow the style that TeX uses at each place: a unit in an exponent, a fraction or a matrix takes the second one. A formula without delimiters counts as display style, also in a label whose `labelMode` is `.text`, so write `$...$` there.
 
