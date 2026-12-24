@@ -468,7 +468,8 @@ public struct MTMathListBuilder {
                 assert(!oneCharOnly, "This should have been handled before")
                 // Special case: } terminates implicit table (envName == nil) created by \\
                 // This happens when \\ is used inside braces: \substack{a \\ b}
-                if self.currentEnv != nil && self.currentEnv!.envName == nil {
+                // Inside brackets that are still open, the } is an error.
+                if stop == nil && self.currentEnv != nil && self.currentEnv!.envName == nil {
                     // Mark environment as ended, don't consume the }
                     self.currentEnv!.ended = true
                     return list
@@ -559,6 +560,7 @@ public struct MTMathListBuilder {
             } else if char == "&" {
                 // used for column separation in tables
                 assert(!oneCharOnly, "This should have been handled before")
+                if stop == "]" { return self.missingBracket(before: "&") }
                 if self.currentEnv != nil {
                     return list
                 } else {
@@ -614,6 +616,12 @@ public struct MTMathListBuilder {
     }
     
     
+    /// Reports that a new cell or row starts inside brackets that are still open. It would end outside of them.
+    private mutating func missingBracket(before text: String) -> MTMathList? {
+        self.setError(.mismatchBraces, message: "Missing ] before \(text)")
+        return nil
+    }
+
     /// The types whose spacing a group of braces takes away.
     private static let spacedTypes: Set<MTMathAtomType> = [.binaryOperator, .relation, .punctuation, .open, .close]
 
@@ -1599,6 +1607,7 @@ public struct MTMathListBuilder {
             fracList.add(frac)
             return fracList
         } else if command == "\\" || command == "cr" {
+            if stopChar == "]" { return self.missingBracket(before: "\\\(command)") }
             if currentEnv != nil {
                 // Stop the current list and increment the row count
                 currentEnv!.numRows+=1

@@ -14,6 +14,22 @@ final class OptionalArgumentTests: XCTestCase {
         }
     }
 
+    /// Rows without an environment end at a closing brace, but not inside brackets that are still open.
+    func testClosingBraceBeforeTheBracketIsAnErrorInRows() {
+        for latex in ["a\\\\\\sqrt[3}", "\\sqrt[a\\\\b}", "\\sqrt[\\\\}", "\\substack{a\\\\\\sqrt[3}",
+                      "\\sqrt[a\\\\b]{x}", "\\sqrt[a&b]{x}", "\\begin{matrix}\\sqrt[a&b]{x}\\end{matrix}"] {
+            var error: NSError?
+            let list = MTMathListBuilder.build(fromString: latex, error: &error)
+            XCTAssertNil(list, latex)
+            XCTAssertEqual(error?.code, MTParseErrors.mismatchBraces.rawValue, "\(latex): \(String(describing: error))")
+        }
+        var error: NSError?
+        for latex in ["\\substack{a\\\\\\sqrt[3]{b}}", "\\sqrt[{a\\\\b}]{x}", "\\begin{matrix}a&\\sqrt[3]{b}\\\\c\\end{matrix}"] {
+            XCTAssertNotNil(MTMathListBuilder.build(fromString: latex, error: &error), latex)
+            XCTAssertNil(error, latex)
+        }
+    }
+
     func testBracesInsideTheBracketsStillWork() {
         var error: NSError?
         let list = MTMathListBuilder.build(fromString: "\\sqrt[{5}]{x}", error: &error)
