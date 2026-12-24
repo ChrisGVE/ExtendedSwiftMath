@@ -428,8 +428,10 @@ public struct MTMathListBuilder {
                 if (prevAtom == nil || prevAtom!.superScript != nil || !prevAtom!.isScriptAllowed()) {
                     // If there is no previous atom, or if it already has a superscript
                     // or if scripts are not allowed for it, then add an empty node.
-                    prevAtom = MTMathAtom(type: .ordinary, value: "")
-                    list.add(prevAtom!)
+                    let base = MTMathAtom(type: .ordinary, value: "")
+                    base.lineGroup = prevAtom?.lineGroup // a line cannot break in front of a script
+                    prevAtom = base
+                    list.add(base)
                 }
                 // this is a superscript for the previous atom
                 // note: if the next char is the stopChar it will be consumed by the ^ and so it doesn't count as stop
@@ -440,8 +442,10 @@ public struct MTMathListBuilder {
                 if (prevAtom == nil || prevAtom!.subScript != nil || !prevAtom!.isScriptAllowed()) {
                     // If there is no previous atom, or if it already has a subcript
                     // or if scripts are not allowed for it, then add an empty node.
-                    prevAtom = MTMathAtom(type: .ordinary, value: "")
-                    list.add(prevAtom!)
+                    let base = MTMathAtom(type: .ordinary, value: "")
+                    base.lineGroup = prevAtom?.lineGroup // a line cannot break in front of a script
+                    prevAtom = base
+                    list.add(base)
                 }
                 // this is a subscript for the previous atom
                 // note: if the next char is the stopChar it will be consumed by the _ and so it doesn't count as stop

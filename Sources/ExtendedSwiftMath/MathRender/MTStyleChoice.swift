@@ -22,6 +22,15 @@ final class MTStyleChoice: MTMathAtom {
         super.init(type: .ordinary, value: "")
     }
 
+    /// The group is a property of the atoms in both forms, because it can end inside them.
+    override var lineGroup: MTLineGroup? {
+        get { display.last?.lineGroup }
+        set {
+            display.setLineGroup(newValue)
+            inline.setLineGroup(newValue)
+        }
+    }
+
     override func copy() -> MTMathAtom {
         let copy = MTStyleChoice(display: display.map { $0.copy() }, inline: inline.map { $0.copy() })
         copy.fontStyle = fontStyle
@@ -36,7 +45,9 @@ final class MTStyleChoice: MTMathAtom {
         for script in [\MTMathAtom.superScript, \MTMathAtom.subScript] {
             guard let content = self[keyPath: script] else { continue }
             if atoms.last?.isScriptAllowed() != true || atoms.last?[keyPath: script] != nil {
-                atoms.append(MTMathAtom(type: .ordinary, value: ""))
+                let empty = MTMathAtom(type: .ordinary, value: "")
+                empty.lineGroup = atoms.last?.lineGroup
+                atoms.append(empty)
             }
             atoms.last![keyPath: script] = content
         }

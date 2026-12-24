@@ -373,6 +373,19 @@ class MTTypesetter {
     // Performance optimization: skip line breaking checks if we know all remaining content fits
     private var remainingContentFits = false
 
+    /// The group that is being laid out. Meanwhile `maxWidth` is 0, which turns off every kind of line break.
+    private var currentLineGroup: MTLineGroup?
+    /// The maximum width around the current group.
+    private var maxWidthAroundLineGroup: CGFloat = 0
+    /// Whether nothing but space follows the last group so far, so that a line can break here.
+    private var followsLineGroup = false
+    /// The value of `currentLineStartIndex` at the end of the last group, which tells whether it is on the current line.
+    private var lineStartIndexOfLineGroup: Int?
+    /// The index of the first display that can belong to the last group.
+    private var firstDisplayOfLineGroup = 0
+    /// Whether the last group is wider than the line, so that nothing else can be on it.
+    private var isLineGroupTooWide = false
+
     static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle) -> MTMathListDisplay? {
         let finalizedList = mathList?.finalized
         // default is not cramped, no width constraint
@@ -410,7 +423,7 @@ class MTTypesetter {
     private static func makeLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat) -> MTMathListDisplay? {
         assert(font != nil)
         let mathList = mathList ?? MTMathList() // an atom that an app has built can lack its content
-        let preprocessedAtoms = self.preprocessMathList(mathList)
+        let preprocessedAtoms = self.preprocessMathList(mathList, keepsLineGroups: maxWidth > 0)
         let typesetter = MTTypesetter(withFont:font, style:style, cramped:cramped, spaced:spaced, maxWidth: maxWidth)
         typesetter.createDisplayAtoms(preprocessedAtoms)
         let lastAtom = mathList.atoms.last
@@ -437,7 +450,8 @@ class MTTypesetter {
         self.minimumLineSpacing = (font?.fontSize ?? 0) * 0.2
     }
     
-    static func preprocessMathList(_ ml:MTMathList?) -> [MTMathAtom] {
+    /// If the lines have a maximum width, atoms of different line groups have to stay separate.
+    static func preprocessMathList(_ ml:MTMathList?, keepsLineGroups: Bool = false) -> [MTMathAtom] {
         // Note: Some of the preprocessing described by the TeX algorithm is done in the finalize method of MTMathList.
         // Specifically rules 5 & 6 in Appendix G are handled by finalize.
         // This function does not do a complete preprocessing as specified by TeX either. It removes any special atom types
@@ -461,7 +475,8 @@ class MTTypesetter {
             if atom.type == .ordinary {
                 // This is Rule 14 to merge ordinary characters.
                 // combine ordinary atoms together
-                if prevNode != nil && prevNode.type == .ordinary && prevNode.subScript == nil && prevNode.superScript == nil {
+                if prevNode != nil && prevNode.type == .ordinary && prevNode.subScript == nil && prevNode.superScript == nil
+                    && (!keepsLineGroups || prevNode.lineGroup === atom.lineGroup) {
                     prevNode.fuse(with: atom)
                     // skip the current node, we are done here.
                     continue
@@ -551,8 +566,8 @@ class MTTypesetter {
         // Only perform interatom breaking when maxWidth is set
         guard maxWidth > 0 else { return false }
 
-        // Don't break if current line is empty
-        guard currentLine.length > 0 else { return false }
+        // Don't break if current line is empty, except after a line group, which is no longer in it
+        guard currentLine.length > 0 || followsLineGroup else { return false }
 
         // Performance optimization: if we've determined remaining content fits, skip breaking checks
         if remainingContentFits {
@@ -644,7 +659,9 @@ class MTTypesetter {
             }
 
             // Calculate penalty for breaking before this next atom
-            let penalty = calculateBreakPenalty(afterAtom: lookAheadPrev, beforeAtom: nextAtom)
+            // No line can break between two atoms of the same line group
+            let isInLineGroup = nextAtom.lineGroup != nil && nextAtom.lineGroup === lookAheadPrev.lineGroup
+            let penalty = isInLineGroup ? Int.max : calculateBreakPenalty(afterAtom: lookAheadPrev, beforeAtom: nextAtom)
 
             // If this is a better break point (lower penalty), remember it
             if penalty < bestPenalty {
@@ -701,7 +718,9 @@ class MTTypesetter {
         remainingContentFits = false
 
         // Flush the current line
-        self.addDisplayLine()
+        if currentLine.length > 0 {
+            self.addDisplayLine()
+        }
 
         // Calculate dynamic line height based on actual content
         let lineHeight = calculateCurrentLineHeight()
@@ -725,8 +744,8 @@ class MTTypesetter {
         // No breaking if no width constraint
         guard maxWidth > 0 else { return false }
 
-        // No breaking if line is empty
-        guard currentLine.length > 0 else { return false }
+        // No breaking if line is empty, except after a line group, which is no longer in it
+        guard currentLine.length > 0 || followsLineGroup else { return false }
 
         // Calculate spacing between current content and new display
         var interElementSpace: CGFloat = 0
@@ -735,7 +754,9 @@ class MTTypesetter {
         }
 
         // Calculate projected width
-        let currentWidth = getCurrentLineWidth()
+        // If the line contains a line group, only the position tells where the text of `currentLine` starts
+        let lineGroupWidth = lineStartIndexOfLineGroup == currentLineStartIndex ? currentPosition.x : 0
+        let currentWidth = lineGroupWidth + getCurrentLineWidth()
         let projectedWidth = currentWidth + interElementSpace + display.width
 
         // Break only if it would exceed max width
@@ -926,12 +947,80 @@ class MTTypesetter {
         return 50
     }
 
-    func createDisplayAtoms(_ preprocessed:[MTMathAtom]) {
+    // MARK: - Line Groups
+
+    /// Rounding errors, and the kerning between a group and the text around it, do not count when the width is compared.
+    private static let lineGroupTolerance: CGFloat = 0.01
+
+    /// Where the displays end that start at the index.
+    private func end(ofDisplaysFrom index: Int) -> CGFloat {
+        displayAtoms[index...].reduce(0) { max($0, $1.position.x + $1.width) }
+    }
+
+    /// Starts laying out the group at the front of the atoms, if they are in one. If it does not fit on the current line,
+    /// it starts a new one. Returns whether it does.
+    private func startLineGroup(_ atoms: ArraySlice<MTMathAtom>, prevNode: MTMathAtom?) -> Bool {
+        guard let group = atoms.first?.lineGroup else { return false }
+        currentLineGroup = group
+        maxWidthAroundLineGroup = maxWidth
+        maxWidth = 0
+        firstDisplayOfLineGroup = displayAtoms.count
+        // The position alone does not tell whether the line is empty, because it can start with a space
+        guard currentLine.length > 0 || currentLineStartIndex < displayAtoms.count else { return false }
+
+        // The layout changes atoms, so that it needs copies
+        let copies = atoms.prefix { $0.lineGroup === group }.map { $0.copy() }
+        let measuring = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
+        measuring.createDisplayAtoms(copies, after: prevNode)
+        let lineWidth = currentPosition.x + getCurrentLineWidth() + measuring.end(ofDisplaysFrom: 0)
+        guard lineWidth > maxWidthAroundLineGroup + Self.lineGroupTolerance else { return false }
+        self.breakLineAtLineGroup()
+        firstDisplayOfLineGroup = displayAtoms.count
+        return true
+    }
+
+    /// Ends the current group, if there is one. A later break inside the text cannot reach back into it.
+    private func endLineGroup() {
+        guard currentLineGroup != nil else { return }
+        if currentLine.length > 0 {
+            self.addDisplayLine()
+        }
+        currentLineGroup = nil
+        maxWidth = maxWidthAroundLineGroup
+        remainingContentFits = false
+        followsLineGroup = true
+        lineStartIndexOfLineGroup = currentLineStartIndex
+        isLineGroupTooWide = self.end(ofDisplaysFrom: firstDisplayOfLineGroup) > maxWidth + Self.lineGroupTolerance
+    }
+
+    /// Starts a new line if the group in front of the current position is wider than the line. Returns whether it did.
+    private func breakAfterWideLineGroup() -> Bool {
+        guard followsLineGroup, isLineGroupTooWide, maxWidth > 0 else { return false }
+        self.breakLineAtLineGroup()
+        return true
+    }
+
+    private func breakLineAtLineGroup() {
+        remainingContentFits = false
+        followsLineGroup = false
+        self.performLineBreak()
+    }
+
+    /// Lays out the atoms. The space in front of the first one depends on the atom before it, if there is one.
+    func createDisplayAtoms(_ preprocessed:[MTMathAtom], after previous: MTMathAtom? = nil) {
         // items should contain all the nodes that need to be layed out.
         // convert to a list of DisplayAtoms
-        var prevNode:MTMathAtom? = nil
+        var prevNode = previous
         var lastType:MTMathAtomType!
         for (index, atom) in preprocessed.enumerated() {
+            // A break between two atoms takes the place of the space there
+            if atom.lineGroup !== currentLineGroup && (maxWidth > 0 || currentLineGroup != nil) {
+                self.endLineGroup()
+                if self.startLineGroup(preprocessed[index...], prevNode: prevNode) { prevNode = nil }
+            }
+            let isInvisible = atom.isInvisible // the layout can change the type
+            if !isInvisible && self.breakAfterWideLineGroup() { prevNode = nil }
+
             // Get next atoms for look-ahead (up to 3 atoms ahead)
             let nextAtoms = Array(preprocessed.suffix(from: min(index + 1, preprocessed.count)).prefix(3))
             switch atom.type {
@@ -1612,6 +1701,7 @@ class MTTypesetter {
             } // switch
             lastType = atom.type
             prevNode = atom
+            if !isInvisible { followsLineGroup = false }
         } // node loop
         if currentLine.length > 0 {
             self.addDisplayLine()

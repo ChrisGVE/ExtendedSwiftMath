@@ -212,6 +212,9 @@ public class MTMathAtom: NSObject {
     /// This is used in the finalizing and preprocessing steps.
     var fusedAtoms = [MTMathAtom]()
     
+    /// The group of atoms around this one that a line break cannot split.
+    var lineGroup: MTLineGroup?
+    
     init(_ atom:MTMathAtom?) {
         guard let atom = atom else { return }
         self.type = atom.type
@@ -221,6 +224,7 @@ public class MTMathAtom: NSObject {
         self.indexRange = atom.indexRange
         self.fontStyle = atom.fontStyle
         self.fusedAtoms = atom.fusedAtoms
+        self.lineGroup = atom.lineGroup
     }
     
     public override init() { }
@@ -1303,7 +1307,8 @@ public class MTMathList : NSObject {
                     prevSpaced!.type = .unaryOperator
                 }
             case .number:
-                if !isDivided && prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil {
+                if !isDivided && prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil
+                    && prevNode!.lineGroup === newNode.lineGroup {
                     prevNode!.fuse(with: newNode)
                     continue // skip the current node, we are done here.
                 }
