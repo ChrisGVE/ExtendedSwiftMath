@@ -58,6 +58,35 @@ final class LaTeXOutputTests: XCTestCase {
         assertSameAfterWriting(#"\text{a日b}"#, as: #"\mathrm{a}\text{日}\mathrm{b}"#)
     }
 
+    /// The minus and the colon have characters of their own in a list, but are not text.
+    func testMinusAndColonBesideText() {
+        assertSameAfterWriting(#"a-\text{日}"#, as: #"a-\text{日}"#)
+        assertSameAfterWriting(#"a:\text{日}"#, as: #"a:\text{日}"#)
+        assertSameAfterWriting(#"\text{売上}-\text{費用}"#, as: #"\text{売上}-\text{費用}"#)
+        assertSameAfterWriting(#"\text{売上}:\text{費用}"#, as: #"\text{売上}:\text{費用}"#)
+    }
+
+    /// A relation that only `\not` gives stays a relation.
+    func testNegatedRelations() {
+        assertSameAfterWriting(#"a-\not\equiv b"#, as: #"a-\not\equiv b"#)
+        assertSameAfterWriting(#"\text{日}\not\equiv b"#, as: #"\text{日}\not\equiv b"#)
+        for negated in MTMathListBuilder.notCombinations.keys where negated != "=" { // that is \neq
+            let list = self.parse("a\\not\\\(negated) b")
+            XCTAssertEqual(self.atoms(self.parse(MTMathListBuilder.mathListToString(list))), self.atoms(list), negated)
+        }
+    }
+
+    func testMinusAndColonKeepTheFontStyle() {
+        assertSameAfterWriting(#"\mathbf{a-b}"#, as: #"\mathbf{a-b}"#)
+        assertSameAfterWriting(#"\mathbf{-1}"#, as: #"\mathbf{-1}"#)
+        assertSameAfterWriting(#"\mathbf{a:b}"#, as: #"\mathbf{a:b}"#)
+    }
+
+    func testAtomWithMinusAndColonAmongItsCharacters() {
+        let list = MTMathList(atom: MTMathAtom(type: .ordinary, value: "a\u{2212}日\u{2236}1"))
+        XCTAssertEqual(MTMathListBuilder.mathListToString(list), #"a-\text{日}:1"#)
+    }
+
     /// An app can build atoms with several characters.
     func testAtomWithSeveralCharacters() {
         let list = MTMathList(atom: MTMathAtom(type: .ordinary, value: "a日本-1"))

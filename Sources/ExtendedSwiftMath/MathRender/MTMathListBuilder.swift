@@ -967,8 +967,7 @@ public struct MTMathListBuilder {
                         }
                     } else {
                         // custom operator from \operatorname, which has no command of its own
-                        let name = op.nucleus.replacingOccurrences(of: "\u{2212}", with: "-")
-                        str += "\\operatorname\(op.limits ? "*" : ""){\(Self.latex(ofCharacters: name))}"
+                        str += "\\operatorname\(op.limits ? "*" : ""){\(Self.latex(ofCharacters: op.nucleus))}"
                     }
                 } else if atom.type == .space {
                     if let space = atom as? MTMathSpace {
@@ -997,6 +996,8 @@ public struct MTMathListBuilder {
                         str += "-"
                     } else if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
                         str += "\\\(command) "
+                    } else if let negation = Self.negation(for: atom) {
+                        str += negation
                     } else if joinsText {
                         str.insert(contentsOf: atom.nucleus, at: str.index(before: str.endIndex))
                     } else {
@@ -1031,15 +1032,25 @@ public struct MTMathListBuilder {
     private static let characterTypes: Set<MTMathAtomType> =
         [.ordinary, .number, .variable, .binaryOperator, .unaryOperator, .relation, .open, .close, .punctuation]
 
+    /// The characters that a list holds in another form than the one that is written.
+    private static let writtenCharacters: [Character: Character] = ["\u{2212}": "-", "\u{2236}": ":"]
+
     /// Whether the parser reads the character only inside `\text`, and skips it elsewhere.
     private static func isOnlyInText(_ character: Character) -> Bool {
-        !"\\{}^_&".contains(character) && MTMathAtomFactory.atom(forCharacter: character) == nil
+        !"\\{}^_&".contains(character) && writtenCharacters[character] == nil
+            && MTMathAtomFactory.atom(forCharacter: character) == nil
     }
 
     /// The same for an atom, which must not have a command. Otherwise that is written.
     private static func isOnlyInText(_ atom: MTMathAtom) -> Bool {
         characterTypes.contains(atom.type) && !atom.nucleus.isEmpty && atom.nucleus.allSatisfy { isOnlyInText($0) }
-            && MTMathAtomFactory.latexSymbolName(for: atom) == nil
+            && MTMathAtomFactory.latexSymbolName(for: atom) == nil && negation(for: atom) == nil
+    }
+
+    /// The combination with `\not` that gives the atom.
+    private static func negation(for atom: MTMathAtom) -> String? {
+        guard atom.type == .relation, let negated = notCombinations.first(where: { $0.value == atom.nucleus })?.key else { return nil }
+        return "\\not\\\(negated) "
     }
 
     /// Writes characters so that the parser reads each of them. `textOnly` are more of those that need `\text`.
@@ -1049,7 +1060,7 @@ public struct MTMathListBuilder {
             let needsText = textOnly.contains(character) || isOnlyInText(character)
             if needsText != isInText { latex += needsText ? "\\text{" : "}" }
             isInText = needsText
-            latex.append(character)
+            latex.append(writtenCharacters[character] ?? character)
         }
         return isInText ? latex + "}" : latex
     }
