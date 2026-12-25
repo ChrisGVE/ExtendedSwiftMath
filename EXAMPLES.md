@@ -156,7 +156,8 @@ multiple equations.
 
 ## Equations in three columns
 Use `eqnarray` or `eqnarray*` to put the relations in a column of their own.
-Equations are not numbered, so both look the same and `\nonumber` has no effect.
+Equations are not numbered, so both look the same, and `\nonumber` and `\label{...}` have no effect.
+A distance after `\\`, as in `\\[2pt]` or `\\[-0.5em]`, is added between the rows of all environments. `\\*` is the same as `\\`.
 `\lefteqn` lets a long left side run over the columns next to it. It does not
 count for the width of the formula, so a later row should be at least as wide.
 ```LaTeX

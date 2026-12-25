@@ -18,6 +18,8 @@ struct MTEnvProperties {
     var alignment: MTColumnAlignment?  // Optional alignment for starred matrix environments
     /// What was open where the rows began. Rows without an environment end together with it.
     var container: MTOpenedPart
+    /// The distances in brackets after `\\`, by the row in front of them.
+    var rowGaps = [Int: MTLength]()
 
     init(name: String?, alignment: MTColumnAlignment? = nil, container: MTOpenedPart = .formula) {
         self.container = container
@@ -561,6 +563,9 @@ public struct MTMathListBuilder {
                 } else if !tables.definesAtom(command), command == "nonumber" || command == "notag" {
                     // Equations are not numbered here anyway.
                     continue
+                } else if !tables.definesAtom(command), command == "label" {
+                    guard self.verbatimArgument(of: command) != nil else { return nil }
+                    continue
                 } else if !tables.definesAtom(command), let fontStyle = MTMathAtomFactory.fontStyleWithName(command) {
                     let oldSpacesAllowed = spacesAllowed
                     // Text has special consideration where it allows spaces without escaping.
@@ -846,7 +851,7 @@ public struct MTMathListBuilder {
                                 }
                             }
                             if i < table.numRows - 1 {
-                                str += "\\\\ "
+                                str += "\\\\" + (table.rowGaps[i].map { "[\($0)]" } ?? "") + " "
                             }
                         }
                         if !table.environment.isEmpty {
@@ -1594,6 +1599,17 @@ public struct MTMathListBuilder {
         return CGFloat(value)
     }
 
+    /// Reads what can follow `\\` without a space: an asterisk, which only matters for page breaks, and a distance in
+    /// brackets. Brackets with something else are a part of the next row.
+    private mutating func readRowGap() -> MTLength? {
+        if self.hasCharacters && self.string[self.currentCharIndex] == "*" { _ = self.getNextCharacter() }
+        let rest = self.string[self.currentCharIndex...]
+        guard rest.first == "[", let end = rest.firstIndex(of: "]"),
+              let gap = MTLength(String(rest[..<end].dropFirst())) else { return nil }
+        self.currentCharIndex = self.string.index(after: end)
+        return gap
+    }
+
     /// Parses a TeX length such as "2pt", "0pt", "1.5pt" or a bare number into points.
     /// Only the `pt` unit (and unitless values) are supported, which suffices for \genfrac.
     func parseLength(_ string: String) -> CGFloat? {
@@ -1699,13 +1715,15 @@ public struct MTMathListBuilder {
             return fracList
         } else if command == "\\" || command == "cr" {
             if stopChar == "]" { return self.missingBracket(before: "\\\(command)") }
+            let gap = command == "cr" ? nil : self.readRowGap()
             if currentEnv != nil {
                 // Stop the current list and increment the row count
+                currentEnv!.rowGaps[currentEnv!.numRows] = gap
                 currentEnv!.numRows+=1
                 return list
             } else {
                 // Create a new table with the current list and a default env
-                if let table = self.buildTable(env: nil, firstList:list, isRow:true) {
+                if let table = self.buildTable(env: nil, firstList:list, isRow:true, firstGap: gap) {
                     return MTMathList(atom: table)
                 }
             }
@@ -2037,12 +2055,13 @@ public struct MTMathListBuilder {
         assert(ch >= "\u{21}" && ch <= "\u{7E}", "Expected non-space character \(ch)")
     }
     
-    mutating func buildTable(env: String?, alignment: MTColumnAlignment? = nil, firstList: MTMathList?, isRow: Bool) -> MTMathAtom? {
+    mutating func buildTable(env: String?, alignment: MTColumnAlignment? = nil, firstList: MTMathList?, isRow: Bool, firstGap: MTLength? = nil) -> MTMathAtom? {
         // Save the current env till an new one gets built.
         let oldEnv = self.currentEnv
         let oldOpened = self.opened
 
         currentEnv = MTEnvProperties(name: env, alignment: alignment, container: opened)
+        currentEnv!.rowGaps[0] = firstGap
         opened = env == nil ? .rows : .environment
         
         var currentRow = 0
@@ -2085,6 +2104,10 @@ public struct MTMathListBuilder {
         if table == nil && self.error == nil {
             self.error = error
             return nil
+        }
+        // Some environments put delimiters around the table
+        if let rows = table as? MTMathTable ?? (table as? MTInner)?.innerList?.atoms.last as? MTMathTable {
+            rows.rowGaps = currentEnv!.rowGaps
         }
         self.currentEnv = oldEnv
         self.opened = oldOpened

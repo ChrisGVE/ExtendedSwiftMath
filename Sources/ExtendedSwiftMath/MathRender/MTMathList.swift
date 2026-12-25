@@ -1138,6 +1138,8 @@ public class MTMathTable: MTMathAtom {
     /// Additional spacing between rows in jots (one jot is 0.3 times font size).
     /// If the additional spacing is 0, then normal row spacing is used are used.
     public var interRowAdditionalSpacing: CGFloat = 0
+    /// The distances that are added below single rows, by the index of the row, as in `\\[2pt]`.
+    public var rowGaps = [Int: MTLength]()
     
     // The cells are left as they are when a table is finalized: the typesetter finalizes each cell itself.
 
@@ -1153,6 +1155,7 @@ public class MTMathTable: MTMathAtom {
         self.alignments = table.alignments
         self.interRowAdditionalSpacing = table.interRowAdditionalSpacing
         self.interColumnSpacing = table.interColumnSpacing
+        self.rowGaps = table.rowGaps
         self.environment = table.environment
         var cellCopy = [[MTMathList]]()
         for row in table.cells {

@@ -3402,7 +3402,7 @@ class MTTypesetter {
         var prevRowDescent = CGFloat(0)
         var ascent = CGFloat(0)
         var first = true
-        for row in rows {
+        for (index, row) in rows.enumerated() {
             if first {
                 row.position = CGPointZero;
                 ascent += row.ascent;
@@ -3412,6 +3412,9 @@ class MTTypesetter {
                 if (skip - (prevRowDescent + row.ascent) < lineSkipLimit) {
                     // rows are too close to each other. Space them apart further
                     skip = prevRowDescent + row.ascent + lineSkip;
+                }
+                if let gap = table!.rowGaps[index - 1] {
+                    skip += gap.points(em: styleFont.fontSize, ex: CTFontGetXHeight(styleFont.ctFont))
                 }
                 // We are going down so we decrease the y value.
                 currPos -= skip;
