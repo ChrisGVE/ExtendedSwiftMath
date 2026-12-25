@@ -39,3 +39,17 @@ final class PlainAtomTests: XCTestCase {
         for atom in emptyAtoms { self.use(atom, "\(atom.type)") }
     }
 }
+
+/// Neighbouring digits become one number only if they look the same.
+final class NumberStyleTests: XCTestCase {
+    func testNumbersOfDifferentFontStylesStaySeparate() {
+        for (latex, expected) in [(#"\mathbf{1}2"#, ["1", "2"]), (#"1\mathbf{23}4"#, ["1", "23", "4"]), ("12", ["12"])] {
+            let list = MTMathListBuilder.build(fromString: latex)!.finalized
+            XCTAssertEqual(list.atoms.map { $0.nucleus }, expected, latex)
+        }
+        let list = MTMathListBuilder.build(fromString: #"\mathbf{1}2"#)!
+        let display = MTTypesetter.createLineForMathList(list, font: MTFontManager.fontManager.defaultFont, style: .display)!
+        let text = display.subDisplays.compactMap { ($0 as? MTCTLineDisplay)?.attributedString?.string }.joined()
+        XCTAssertEqual(text, "𝟏2")
+    }
+}

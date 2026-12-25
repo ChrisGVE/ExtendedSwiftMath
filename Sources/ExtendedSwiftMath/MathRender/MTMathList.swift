@@ -1308,7 +1308,7 @@ public class MTMathList : NSObject {
                 }
             case .number:
                 if !isDivided && prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil
-                    && prevNode!.lineGroup === newNode.lineGroup {
+                    && prevNode!.lineGroup === newNode.lineGroup && prevNode!.fontStyle == newNode.fontStyle {
                     prevNode!.fuse(with: newNode)
                     continue // skip the current node, we are done here.
                 }
