@@ -16,13 +16,30 @@ struct MTEnvProperties {
     var ended: Bool
     var numRows: Int
     var alignment: MTColumnAlignment?  // Optional alignment for starred matrix environments
+    /// What was open where the rows began. Rows without an environment end together with it.
+    var container: MTOpenedPart
 
-    init(name: String?, alignment: MTColumnAlignment? = nil) {
+    init(name: String?, alignment: MTColumnAlignment? = nil, container: MTOpenedPart = .formula) {
+        self.container = container
         self.envName = name
         self.numRows = 0
         self.ended = false
         self.alignment = alignment
     }
+}
+
+/// The parts of a formula that have an end of their own. Only the one opened last can end.
+enum MTOpenedPart: Equatable {
+    /// The formula itself.
+    case formula
+    /// `\left`, up to `\right`.
+    case left
+    /// `\begin`, up to `\end`.
+    case environment
+    /// Rows without an environment, up to the end of the part around them.
+    case rows
+    /// Braces or brackets, up to the character that closes them.
+    case until(Character)
 }
 
 /**
@@ -90,6 +107,8 @@ public struct MTMathListBuilder {
     var currentCharIndex: String.Index
     var currentInnerAtom: MTInner?
     var currentEnv: MTEnvProperties?
+    /// The part that was opened last and has not ended.
+    var opened = MTOpenedPart.formula
     var currentFontStyle:MTFontStyle
     var spacesAllowed:Bool
     /// What a package keeps while a formula is parsed, by the name of the package.
@@ -397,7 +416,15 @@ public struct MTMathListBuilder {
     }
     
     public mutating func buildInternal(_ oneCharOnly: Bool, stopChar stop: Character?) -> MTMathList? {
-        MTStackGuard.run { self.parseList(oneCharOnly, stopChar: stop) }
+        guard let stop = stop else { return MTStackGuard.run { self.parseList(oneCharOnly, stopChar: nil) } }
+        let oldOpened = opened, oldEnv = currentEnv
+        opened = .until(stop)
+        // Rows inside braces are not rows of the environment around the braces.
+        if stop == "}" { currentEnv = nil }
+        let list = MTStackGuard.run { self.parseList(oneCharOnly, stopChar: stop) }
+        opened = oldOpened
+        currentEnv = oldEnv
+        return list
     }
 
     private mutating func parseList(_ oneCharOnly: Bool, stopChar stop: Character?) -> MTMathList? {
@@ -468,18 +495,24 @@ public struct MTMathListBuilder {
                 assert(!oneCharOnly, "This should have been handled before")
                 // Special case: } terminates implicit table (envName == nil) created by \\
                 // This happens when \\ is used inside braces: \substack{a \\ b}
-                // Inside brackets that are still open, the } is an error.
-                if stop == nil && self.currentEnv != nil && self.currentEnv!.envName == nil {
+                // If something else inside the braces is still open, the } is an error.
+                if stop == nil && opened == .rows && openedExceptRows == .until("}") {
                     // Mark environment as ended, don't consume the }
                     self.currentEnv!.ended = true
                     return list
                 }
                 // We encountered a closing brace when there is no stop set, that means there was no
-                // corresponding opening brace. Or a "[" before it has not been closed.
+                // corresponding opening brace. Or something opened after it has not been closed.
                 self.setError(.mismatchBraces, message:"Mismatched braces.")
                 return nil
             } else if char == "\\" {
+                let start = string.index(before: currentCharIndex)
                 var command = readCommand()
+                if oneCharOnly && Self.endsList(command) {
+                    // The argument is missing. As with &, the caller looks at the command.
+                    currentCharIndex = start
+                    return list
+                }
                 if command == "middle" {
                     // \middle places a delimiter, stretched to the height of the enclosing
                     // \left...\right pair, in the middle of the expression.
@@ -616,6 +649,11 @@ public struct MTMathListBuilder {
     }
     
     
+    /// Whether the command ends the list in front of it, so that it cannot be an argument.
+    private static func endsList(_ command: String) -> Bool {
+        ["right", "end", "\\", "cr"].contains(command) || fractionCommands[command] != nil
+    }
+
     /// Reports that a new cell or row starts inside brackets that are still open. It would end outside of them.
     private mutating func missingBracket(before text: String) -> MTMathList? {
         self.setError(.mismatchBraces, message: "Missing ] before \(text)")
@@ -999,6 +1037,10 @@ public struct MTMathListBuilder {
             skipSpaces()
             if hasCharacters && string[currentCharIndex] == "[" {
                 _ = getNextCharacter() // consume '['
+                guard hasCharacters else {
+                    self.setError(.characterNotFound, message: "Missing ] after \\cfrac")
+                    return nil
+                }
                 let alignmentChar = getNextCharacter()
                 if alignmentChar == "l" || alignmentChar == "r" || alignmentChar == "c" {
                     frac.alignment = String(alignmentChar)
@@ -1101,7 +1143,10 @@ public struct MTMathListBuilder {
             if currentInnerAtom!.leftBoundary == nil {
                 return nil;
             }
+            let oldOpened = opened
+            opened = .left
             currentInnerAtom!.innerList = self.buildInternal(false)
+            opened = oldOpened
             if currentInnerAtom!.rightBoundary == nil {
                 // A right node would have set the right boundary so we must be missing the right node.
                 let errorMessage = "Missing \\right"
@@ -1581,6 +1626,12 @@ public struct MTMathListBuilder {
                 self.setError(.missingLeft, message:errorMessage)
                 return nil;
             }
+            if openedExceptRows != .left {
+                self.setMissingEnd(before: "\\right")
+                return nil
+            }
+            // Rows without an environment end here as well.
+            if opened == .rows { currentEnv!.ended = true }
             currentInnerAtom!.rightBoundary = self.getBoundaryAtom("right")
             if currentInnerAtom!.rightBoundary == nil {
                 return nil;
@@ -1619,6 +1670,10 @@ public struct MTMathListBuilder {
                 }
             }
         } else if command == "end" {
+            if case .until = openedExceptRows {
+                self.setMissingEnd(before: "\\end")
+                return nil
+            }
             if currentEnv == nil {
                 let errorMessage = "Missing \\begin";
                 self.setError(.missingBegin, message:errorMessage)
@@ -1638,6 +1693,18 @@ public struct MTMathListBuilder {
             return list
         }
         return nil
+    }
+
+    /// The part opened last, or the one around it if that is rows without an environment.
+    private var openedExceptRows: MTOpenedPart { opened == .rows ? currentEnv!.container : opened }
+
+    /// Reports that the part opened last does not end before a command that ends a part around it.
+    private mutating func setMissingEnd(before command: String) {
+        if case .until(let character) = openedExceptRows {
+            self.setError(.mismatchBraces, message: "Missing \(character) before \(command)")
+        } else {
+            self.setError(.missingEnd, message: "Missing \\end before \(command)")
+        }
     }
 
     // Applies the modifier to the atom. Returns true if modifier applied.
@@ -1691,6 +1758,10 @@ public struct MTMathListBuilder {
             skipSpaces()
             if hasCharacters && string[currentCharIndex] == "[" {
                 _ = getNextCharacter() // consume '['
+                guard hasCharacters else {
+                    self.setError(.characterNotFound, message: "Missing ] after \\cfrac")
+                    return nil
+                }
                 let alignmentChar = getNextCharacter()
                 if alignmentChar == "l" || alignmentChar == "r" || alignmentChar == "c" {
                     frac.alignment = String(alignmentChar)
@@ -1929,8 +2000,10 @@ public struct MTMathListBuilder {
     mutating func buildTable(env: String?, alignment: MTColumnAlignment? = nil, firstList: MTMathList?, isRow: Bool) -> MTMathAtom? {
         // Save the current env till an new one gets built.
         let oldEnv = self.currentEnv
+        let oldOpened = self.opened
 
-        currentEnv = MTEnvProperties(name: env, alignment: alignment)
+        currentEnv = MTEnvProperties(name: env, alignment: alignment, container: opened)
+        opened = env == nil ? .rows : .environment
         
         var currentRow = 0
         var currentCol = 0
@@ -1957,7 +2030,7 @@ public struct MTMathListBuilder {
             currentCol+=1
             if currentEnv!.numRows > currentRow {
                 currentRow = currentEnv!.numRows
-                rows.append([MTMathList]())
+                while rows.count <= currentRow { rows.append([MTMathList]()) }
                 currentCol = 0
             }
         }
@@ -1974,6 +2047,7 @@ public struct MTMathListBuilder {
             return nil
         }
         self.currentEnv = oldEnv
+        self.opened = oldOpened
         return table
     }
     
