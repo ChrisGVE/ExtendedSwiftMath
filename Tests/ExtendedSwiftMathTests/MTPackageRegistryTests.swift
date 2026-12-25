@@ -342,6 +342,21 @@ final class MTPackageRegistryTests: XCTestCase {
         XCTAssertEqual(self.parse(#"\changing"#), #"Invalid command \changing"#)
     }
 
+    /// What is loaded later can break a circle of an earlier package.
+    func testCircleThatALaterDefinitionBreaks() {
+        let alias = MTPackage(name: "p", aliases: ["leq": "le"])
+        let new = self.symbol("new")
+        MTPackageRegistry.load(alias, MTPackage(name: "q", commands: ["le": .atom { _, _ in new }]))
+        XCTAssertEqual(self.parse(#"\le\leq"#), "newnew")
+        MTPackageRegistry.loadedPackages = [MTPackage(name: "q", symbols: ["le": new]), alias]
+        XCTAssertEqual(self.parse(#"\le\leq"#), "newnew")
+        MTPackageRegistry.loadedPackages = [alias, MTPackage(name: "q", aliases: ["le": "alpha"])]
+        XCTAssertEqual(self.parse(#"\le\leq"#), "αα")
+        // A symbol added by the app, without adding it for all tests
+        let tables = MTCommandTables(packages: [alias], added: .init(atoms: ["le": new], names: ["new": "le"]))
+        XCTAssertEqual(tables.atom(forSymbol: "leq")?.nucleus, "new")
+    }
+
     func testManyAliases() {
         let aliases = (0..<3000).reduce(into: ["leq": "le"]) { $0["alias" + String($1, radix: 2).map { $0 == "0" ? "a" : "b" }.joined()] = "alpha" }
         MTPackageRegistry.load(MTPackage(name: "many", aliases: aliases))

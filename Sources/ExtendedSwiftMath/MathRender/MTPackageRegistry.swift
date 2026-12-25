@@ -124,17 +124,31 @@ struct MTCommandTables {
     private(set) var delimiterNames = [String: String]()
 
     init(packages: [MTPackage], added: AddedSymbols) {
-        // An accent or delimiter that a package has replaced is still written with its name in the library.
-        nameAccentsAndDelimiters()
-        for package in packages {
-            define(package.symbols, in: \.symbols)
-            define(package.accents, in: \.accents)
-            define(package.commands, in: \.commands)
-            // Last, because the definitions above can replace aliases that would close a circle
-            define(usableAliases(of: package), in: \.aliases)
-            delimiters.merge(package.delimiters) { $1 }
+        let library = self
+        // The usable aliases of each package. Those that close a circle are left out below.
+        var packageAliases = packages.map { package in
+            package.aliases.filter { package.accents[$0.key] == nil && package.commands[$0.key] == nil }
         }
-        define(added.atoms, in: \.symbols)
+        while true {
+            // An accent or delimiter that a package has replaced is still written with its name in the library.
+            nameAccentsAndDelimiters()
+            for (package, aliases) in zip(packages, packageAliases) {
+                define(package.symbols, in: \.symbols)
+                define(package.accents, in: \.accents)
+                define(package.commands, in: \.commands)
+                define(aliases, in: \.aliases)
+                delimiters.merge(package.delimiters) { $1 }
+            }
+            define(added.atoms, in: \.symbols)
+
+            // Now it is known what each name means. An alias of the package loaded last gives way first. That brings
+            // back what the name meant before, so start again. Sorted, to get the same result always.
+            let circle = aliases.keys.filter { Self.isInCircle($0, of: aliases) }.sorted()
+            guard let index = packageAliases.lastIndex(where: { aliases in circle.contains { aliases[$0] != nil } }),
+                  let name = circle.first(where: { packageAliases[index][$0] != nil }) else { break }
+            packageAliases[index][name] = nil
+            self = library
+        }
         aliases = aliases.mapValues { resolved($0) }
 
         symbolNames = Self.shortestNames(symbols.lazy.map { (name: $0.key, value: $0.value.nucleus) })
@@ -187,20 +201,6 @@ struct MTCommandTables {
         var name = name
         while let target = aliases[name] { name = target }
         return name
-    }
-
-    /// The aliases of a package without those that lead back to themselves, and without the names that the package
-    /// defines as an accent or a command as well.
-    private func usableAliases(of package: MTPackage) -> [String: String] {
-        var new = package.aliases.filter { package.accents[$0.key] == nil && package.commands[$0.key] == nil }
-        // Leaving one out brings back the older alias of that name, so start again each time. The older aliases have no
-        // circle of their own, so this ends when each circle has lost a new alias. Sorted, to get the same result always.
-        var merged = aliases.merging(new) { $1 }
-        while let name = new.keys.sorted().first(where: { Self.isInCircle($0, of: merged) }) {
-            new[name] = nil
-            merged[name] = aliases[name]
-        }
-        return new
     }
 
     /// Whether following the aliases from a name leads back to it.
