@@ -111,6 +111,8 @@ public struct MTMathListBuilder {
     var currentEnv: MTEnvProperties?
     /// The part that was opened last and has not ended.
     var opened = MTOpenedPart.formula
+    /// Whether a denominator has ended because a row or cell ends there, which contains the whole fraction.
+    private var isAtEndOfCell = false
     var currentFontStyle:MTFontStyle
     var spacesAllowed:Bool
     /// What a package keeps while a formula is parsed, by the name of the package.
@@ -429,7 +431,7 @@ public struct MTMathListBuilder {
         return list
     }
 
-    private mutating func parseList(_ oneCharOnly: Bool, stopChar stop: Character?) -> MTMathList? {
+    private mutating func parseList(_ oneCharOnly: Bool, stopChar stop: Character?, isDenominator: Bool = false) -> MTMathList? {
         let list = MTMathList()
         assert(!(oneCharOnly && stop != nil), "Cannot set both oneCharOnly and stopChar.")
         var prevAtom: MTMathAtom? = nil
@@ -513,6 +515,11 @@ public struct MTMathListBuilder {
                 if oneCharOnly && Self.endsList(command) {
                     // The argument is missing. As with &, the caller looks at the command.
                     currentCharIndex = start
+                    return list
+                }
+                if isDenominator && currentEnv == nil && stop != "]" && (command == "\\" || command == "cr") {
+                    currentCharIndex = start
+                    isAtEndOfCell = true
                     return list
                 }
                 if command == "middle" {
@@ -600,6 +607,10 @@ public struct MTMathListBuilder {
                 assert(!oneCharOnly, "This should have been handled before")
                 if stop == "]" { return self.missingBracket(before: "&") }
                 if self.currentEnv != nil {
+                    return list
+                } else if isDenominator {
+                    self.unlookCharacter()
+                    isAtEndOfCell = true
                     return list
                 } else {
                     // Create a new table with the current list and a default env
@@ -1706,12 +1717,20 @@ public struct MTMathListBuilder {
                 frac.rightDelimiter = String(delims[1])
             }
             frac.numerator = list;
-            frac.denominator = self.buildInternal(false, stopChar: stopChar)
+            frac.denominator = MTStackGuard.run { self.parseList(false, stopChar: stopChar, isDenominator: true) }
             if error != nil {
                 return nil;
             }
             let fracList = MTMathList()
             fracList.add(frac)
+            if isAtEndOfCell {
+                // The fraction is the first cell of rows without an environment
+                isAtEndOfCell = false
+                if self.getNextCharacter() == "&" {
+                    return self.buildTable(env: nil, firstList: fracList, isRow: false).map { MTMathList(atom: $0) }
+                }
+                return self.stopCommand(self.readCommand(), list: fracList, stopChar: stopChar)
+            }
             return fracList
         } else if command == "\\" || command == "cr" {
             if stopChar == "]" { return self.missingBracket(before: "\\\(command)") }
@@ -2096,6 +2115,10 @@ public struct MTMathListBuilder {
         
         if !currentEnv!.ended && currentEnv!.envName != nil {
             self.setError(.missingEnd, message: "Missing \\end")
+            return nil
+        }
+        if !currentEnv!.ended, case .until(let character) = currentEnv!.container {
+            self.setError(.mismatchBraces, message: "Missing \(character) after the last row")
             return nil
         }
         

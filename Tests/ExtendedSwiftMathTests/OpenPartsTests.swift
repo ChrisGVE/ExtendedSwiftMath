@@ -60,11 +60,26 @@ final class OpenPartsTests: XCTestCase {
         XCTAssertEqual(latex(#"a\\\left(b\right)c"#), #"a\\ \left( b\right) c"#)
     }
 
+    /// `\over` divides only the cell that it is in.
+    func testFractionInRowsWithoutEnvironment() {
+        XCTAssertEqual(latex(#"\sum_{\substack{i\over 2\\j}}x"#), #"\sum _{\frac{i}{2}\\ j}x"#)
+        XCTAssertEqual(latex(#"{a\over b&c\over d\\e\over f}g"#), #"\frac{a}{b}&\frac{c}{d}\\ \frac{e}{f}g"#)
+        XCTAssertEqual(latex(#"a\over b\\[2pt]c"#), #"\frac{a}{b}\\[2pt] c"#)
+        XCTAssertEqual(latex(#"\left(a\over b\cr c\right)d"#), #"\left( \frac{a}{b}\\ c\right) d"#)
+        XCTAssertEqual(latex(#"\left(a\over b\right)\\c"#), #"\left( \frac{a}{b}\right) \\ c"#)
+        XCTAssertEqual(latex(#"\begin{matrix}{a\over b\\c}&d\over e\\f\end{matrix}"#), #"\begin{matrix}\frac{a}{b}\\ c&\frac{d}{e}\\ f\end{matrix}"#)
+        assertError(.mismatchBraces, #"\sqrt[a\over b\\c]{x}"#, #"\sqrt[a\over b&c]{x}"#)
+    }
+
     // MARK: Parts that do not end
 
     func testOpenBrace() {
         assertError(.mismatchBraces, #"\left({\right)"#, #"\left({a\\b\right)"#, #"\begin{matrix}\left(\sqrt{\right)}\end{matrix}"#,
                     #"\begin{matrix}{a\end{matrix}"#, #"\begin{matrix}{a\\b\end{matrix}"#)
+    }
+
+    func testOpenBraceAfterARowOrCell() {
+        assertError(.mismatchBraces, #"{a\\b"#, #"\frac{a\\b"#, "x^{a&b", #"\text{a\\b"#, #"\sqrt[{a\\b"#, #"{a\over b\\c"#, "{a&{b&c}")
     }
 
     func testOpenBracket() {
