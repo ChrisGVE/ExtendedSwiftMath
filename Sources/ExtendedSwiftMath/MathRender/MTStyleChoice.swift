@@ -39,6 +39,12 @@ final class MTStyleChoice: MTMathAtom {
         return copy
     }
 
+    /// New atoms in the form for display style.
+    var displayForm: [MTMathAtom] {
+        let copy: MTMathAtom = self.copy()
+        return (copy as! MTStyleChoice).atoms(isDisplay: true)
+    }
+
     /// The atoms for a style. The scripts that followed go to the last one, as if it had been there from the start.
     fileprivate func atoms(isDisplay: Bool) -> [MTMathAtom] {
         var atoms = isDisplay ? display : inline

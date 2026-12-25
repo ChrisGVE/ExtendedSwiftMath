@@ -697,17 +697,25 @@ public struct MTMathListBuilder {
     private static func makeString(from ml: MTMathList?) -> String {
         var str = ""
         var currentfontStyle = MTFontStyle.defaultStyle
+        /// Whether the string ends with a `\text{...}` that the next character can join.
+        var endsWithText = false
         if let atomList = ml {
-            for atom in atomList.atoms {
-                if currentfontStyle != atom.fontStyle {
+            // The style is not known here, so a choice is written in the form for display style.
+            for atom in atomList.atoms.flatMap({ ($0 as? MTStyleChoice)?.displayForm ?? [$0] }) {
+                // What only \text can contain is not in the font style around it.
+                let isText = Self.isOnlyInText(atom)
+                let joinsText = endsWithText && isText
+                endsWithText = isText && atom.superScript == nil && atom.subScript == nil
+                let fontStyle = isText ? .defaultStyle : atom.fontStyle
+                if currentfontStyle != fontStyle {
                     if currentfontStyle != .defaultStyle {
                         str += "}"
                     }
-                    if atom.fontStyle != .defaultStyle {
-                        let fontStyleName = MTMathAtomFactory.fontNameForStyle(atom.fontStyle)
+                    if fontStyle != .defaultStyle {
+                        let fontStyleName = MTMathAtomFactory.fontNameForStyle(fontStyle)
                         str += "\\\(fontStyleName){"
                     }
-                    currentfontStyle = atom.fontStyle
+                    currentfontStyle = fontStyle
                 }
                 if atom.type == .fraction {
                     if let frac = atom as? MTFraction {
@@ -762,7 +770,10 @@ public struct MTMathListBuilder {
                         str += "{\(mathListToString(rad.radicand))}"
                     }
                 } else if atom.type == .inner {
-                    if let inner = atom as? MTInner {
+                    if let cases = (atom as? MTInner)?.casesTable {
+                        // The environment adds the brace and the space itself
+                        str += mathListToString(MTMathList(atom: cases))
+                    } else if let inner = atom as? MTInner {
                         if inner.leftBoundary != nil || inner.rightBoundary != nil {
                             if inner.leftBoundary != nil {
                                 str += "\\left\(delimToString(delim: inner.leftBoundary!)) "
@@ -817,7 +828,7 @@ public struct MTMathListBuilder {
                             let row = table.cells[i]
                             for j in 0..<row.count {
                                 var atoms = row[j].atoms[...]
-                                if table.environment == "matrix" {
+                                if ["matrix", "smallmatrix", "cases"].contains(table.environment) {
                                     if atoms.first?.type == .style {
                                         // leave out the first atom
                                         atoms.removeFirst()
@@ -941,7 +952,7 @@ public struct MTMathListBuilder {
                     } else {
                         // custom operator from \operatorname, which has no command of its own
                         let name = op.nucleus.replacingOccurrences(of: "\u{2212}", with: "-")
-                        str += "\\operatorname\(op.limits ? "*" : ""){\(name)}"
+                        str += "\\operatorname\(op.limits ? "*" : ""){\(Self.latex(ofCharacters: name))}"
                     }
                 } else if atom.type == .space {
                     if let space = atom as? MTMathSpace {
@@ -970,9 +981,11 @@ public struct MTMathListBuilder {
                         str += "-"
                     } else if let command = MTMathAtomFactory.latexSymbolName(for: atom) {
                         str += "\\\(command) "
+                    } else if joinsText {
+                        str.insert(contentsOf: atom.nucleus, at: str.index(before: str.endIndex))
                     } else {
                         // A minus sign is U+2212, so this is a hyphen, which only text can contain.
-                        str += atom.nucleus.replacingOccurrences(of: "-", with: "\\text{-}")
+                        str += Self.latex(ofCharacters: atom.nucleus, textOnly: "-")
                     }
                     if isGroup { str += "}" }
                 }
@@ -998,6 +1011,33 @@ public struct MTMathListBuilder {
         return str
     }
     
+    /// The types of atoms that are written as their characters if they have no command.
+    private static let characterTypes: Set<MTMathAtomType> =
+        [.ordinary, .number, .variable, .binaryOperator, .unaryOperator, .relation, .open, .close, .punctuation]
+
+    /// Whether the parser reads the character only inside `\text`, and skips it elsewhere.
+    private static func isOnlyInText(_ character: Character) -> Bool {
+        !"\\{}^_&".contains(character) && MTMathAtomFactory.atom(forCharacter: character) == nil
+    }
+
+    /// The same for an atom, which must not have a command. Otherwise that is written.
+    private static func isOnlyInText(_ atom: MTMathAtom) -> Bool {
+        characterTypes.contains(atom.type) && !atom.nucleus.isEmpty && atom.nucleus.allSatisfy { isOnlyInText($0) }
+            && MTMathAtomFactory.latexSymbolName(for: atom) == nil
+    }
+
+    /// Writes characters so that the parser reads each of them. `textOnly` are more of those that need `\text`.
+    private static func latex(ofCharacters characters: String, textOnly: String = "") -> String {
+        var latex = "", isInText = false
+        for character in characters {
+            let needsText = textOnly.contains(character) || isOnlyInText(character)
+            if needsText != isInText { latex += needsText ? "\\text{" : "}" }
+            isInText = needsText
+            latex.append(character)
+        }
+        return isInText ? latex + "}" : latex
+    }
+
     /// The delimiter as it is written after `\left`. It is a dot, which stands for no delimiter, if the package that
     /// defines it is not loaded any more.
     public static func delimToString(delim: MTMathAtom) -> String {
@@ -2111,5 +2151,15 @@ public struct MTMathListBuilder {
             }
         }
         return output
+    }
+}
+
+private extension MTInner {
+    /// The table, if this is what the environment `cases` gives: a brace, a space and the table.
+    var casesTable: MTMathTable? {
+        guard leftBoundary?.nucleus == "{", rightBoundary?.nucleus.isEmpty == true, middleDelimiters.isEmpty,
+              let atoms = innerList?.atoms, atoms.count == 2, atoms[0] is MTMathSpace,
+              let table = atoms[1] as? MTMathTable, table.environment == "cases" else { return nil }
+        return table
     }
 }
